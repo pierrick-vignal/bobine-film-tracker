@@ -4,11 +4,11 @@ Web app that keeps track of the films, series and anime I watch and rate, and es
 I would give to the ones I have not seen. It replaces my Trakt account: one import brings the whole
 history over. Built with FastAPI, SQLite and the [TMDB](https://www.themoviedb.org) catalogue.
 
-![Recommendations sorted by estimated rating](docs/img/explore.jpg)
+![Home page: new titles on streaming, then recommendations](docs/img/home.jpg)
 
 > **Scope.** One user, on their own computer: there is no login, and the server only answers
-> to that computer. It is not deployed anywhere. The screenshots come from the demo, whose titles,
-> ratings and posters are invented. The rating estimate is only slightly better than simple
+> to that computer. It is not deployed anywhere. The screenshots show real
+> titles from TMDB with random ratings, not my library. The rating estimate is only slightly better than simple
 > baselines, see [Results](#results).
 
 ## Quick start
@@ -19,6 +19,9 @@ Needs [uv](https://docs.astral.sh/uv/). The demo needs no account and no key:
 uv sync
 uv run python scripts/demo.py     # http://127.0.0.1:8485/bobine
 ```
+
+Its titles and posters are invented. `scripts/demo.py --tmdb` draws real ones instead, as in the
+screenshots, and needs a TMDB key.
 
 With a real library:
 
@@ -118,7 +121,7 @@ repaire/            hub page, settings, database and backups
 repaire/films/      Bobine: import, TMDB client, filters, statistics, recommendations
 repaire/templates/  Jinja pages
 repaire/static/     style, script, icons, font
-scripts/demo.py     invented library
+scripts/demo.py     demo library
 tests/              pytest
 launch.pyw          starts the server and opens the browser
 ```
@@ -129,5 +132,6 @@ is planned but not started.
 ## License
 
 MIT. The Instrument Sans font is under the SIL Open Font License.
+Posters and pictures in the screenshots come from TMDB and belong to their owners.
 This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability is
 provided by JustWatch through TMDB.
