@@ -39,7 +39,8 @@ a Trakt export. On Windows, a shortcut to `pythonw launch.pyw` starts the app wi
 - Keep only what is on streaming in at least one country (no rental, no cinema)
 - Recommendations sorted by estimated rating, and a random pick from the watchlist
 - Calendar of new episodes, for the series rated 6 or more
-- Statistics: hours watched, ratings, genres, favourite directors and actors
+- Statistics: time spent, ratings compared with the public, genres, languages, favourite directors
+  and actors, hidden gems
 - Daily local backups, plus a copy in a folder of your choice, such as a synchronised one
 
 ![Statistics page](docs/img/statistics.jpg)
@@ -74,7 +75,7 @@ described by a few numbers:
 | Neighbours | How I rated its related titles, weighted by closeness |
 | Genres | How I usually rate its genres |
 | Public rating | Pulled towards the average when votes are few |
-| Type | Series or not, anime or not |
+| Type | Series or not, Asian animation or not |
 
 A ridge regression, written in plain Python, learns the weights from my ratings. When it describes a
 title I rated, that rating is left out of the neighbours and genres, otherwise the model would learn

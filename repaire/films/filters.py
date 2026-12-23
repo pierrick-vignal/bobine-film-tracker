@@ -7,15 +7,15 @@ from urllib.parse import urlencode
 from starlette.datastructures import QueryParams
 
 KINDS = {
-    "film": "Films", "series": "Series", "anime": "Anime", "cartoon": "Cartoons",
-    "documentary": "Documentaries",
+    "film": "Films", "series": "Series", "anime": "Anime", "documentary": "Documentaries",
 }
 KIND_NAMES = {
-    "film": "Film", "series": "Series", "anime": "Anime", "cartoon": "Cartoon",
-    "documentary": "Documentary",
+    "film": "Film", "series": "Series", "anime": "Anime", "documentary": "Documentary",
 }
 ANIMATION, DOCUMENTARY = 16, 99
-ANIME_LANGUAGES = ("ja", "zh", "cn", "ko")  # Japanese, Chinese and Korean animation
+# Japanese, Chinese and Korean animation. Only the rating estimate tells it apart:
+# on the pages, "anime" is any animated title.
+ANIME_LANGUAGES = ("ja", "zh", "cn", "ko")
 
 # key: (label, TMDB id for films, TMDB id for series)
 GENRES = {
@@ -63,7 +63,7 @@ def kind_of(item) -> str:
     if f",{DOCUMENTARY}," in genres:
         return "documentary"
     if f",{ANIMATION}," in genres:
-        return "cartoon"
+        return "anime"
     return "film" if item["media_type"] == "movie" else "series"
 
 
@@ -185,20 +185,19 @@ class Filters:
 
     def discover_queries(self) -> list[tuple[str, dict]]:
         """One TMDB "discover" request per kind of title asked for."""
-        # kind: (media types, TMDB genre, languages). What TMDB cannot exclude
-        # here, such as anime among cartoons, is removed by accepts().
+        # kind: (media types, TMDB genre). What TMDB cannot exclude here, such
+        # as anime among films, is removed by accepts().
         requests = {
-            "film": (["movie"], None, None),
-            "series": (["show"], None, None),
-            "anime": (["movie", "show"], ANIMATION, "|".join(ANIME_LANGUAGES)),
-            "cartoon": (["movie", "show"], ANIMATION, None),
-            "documentary": (["movie", "show"], DOCUMENTARY, None),
+            "film": (["movie"], None),
+            "series": (["show"], None),
+            "anime": (["movie", "show"], ANIMATION),
+            "documentary": (["movie", "show"], DOCUMENTARY),
         }
         queries = []
-        for media_type, kind_genre, languages in (
-            (media_type, genre, languages)
+        for media_type, kind_genre in (
+            (media_type, genre)
             for kind in self.kinds or ["film", "series"]
-            for media_types, genre, languages in [requests[kind]] for media_type in media_types
+            for media_types, genre in [requests[kind]] for media_type in media_types
         ):
             position = 1 if media_type == "movie" else 2
             genre_ids = [GENRES[genre][position] for genre in self.genres]
@@ -214,7 +213,6 @@ class Filters:
                 "sort_by": f"{sort}.{'asc' if self.ascending else 'desc'}",
                 "include_adult": "false",
                 "with_genres": ",".join(map(str, dict.fromkeys(genre_ids))),
-                "with_original_language": languages,
                 "vote_average.gte": low, "vote_average.lte": high,
                 # Without a minimum, rankings are led by titles with three votes.
                 "vote_count.gte": 200 if self.sort == "public" or low else 10,
