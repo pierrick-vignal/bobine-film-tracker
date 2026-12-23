@@ -4,24 +4,29 @@ Titles, people, ratings and posters are all made up. The library lives in a
 temporary folder, so a real one is never touched.
 
     uv run python scripts/demo.py
+
+With --tmdb, the library holds well-known titles taken from TMDB instead, still
+with random ratings. It needs a TMDB key, saved in the app or in TMDB_API_KEY.
 """
 
 import os
 import random
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
 import uvicorn
+from starlette.datastructures import QueryParams
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from repaire import config, database  # noqa: E402
 from repaire.films import library, tmdb  # noqa: E402
-from repaire.films.filters import GENRES  # noqa: E402
+from repaire.films.filters import GENRES, Filters  # noqa: E402
 from repaire.main import app  # noqa: E402
 
 PORT = 8485
@@ -65,6 +70,10 @@ HUES = {"science-fiction": 225, "drama": 28, "crime": 350, "comedy": 45, "horror
         "adventure": 165, "anime": 325, "cartoon": 195, "documentary": 100}
 FIRST_NAMES = ["Ada", "Bruno", "Carla", "Dario", "Edith", "Farid", "Greta", "Hugo", "Ines", "Jonas"]
 LAST_NAMES = ["Abelow", "Brandt", "Corvo", "Dunmore", "Estrel", "Falk", "Grimaud", "Holt", "Ivers"]
+REAL_TITLES = {  # search: number of titles drawn from its first results
+    "type=film&sort=votes": 45, "type=series&sort=votes": 20, "type=series&sort=trending": 15,
+    "type=anime&sort=votes": 20, "type=cartoon&sort=votes": 10, "type=documentary&sort=votes": 5,
+}
 OVERVIEW = "An invented title from the demo library. {} is nowhere to be found in cinemas."
 
 
@@ -148,9 +157,26 @@ def invent_episodes(title: dict, chance: random.Random) -> list[dict]:
              "runtime": title["runtime"]} for season, number, day in days]
 
 
-def fill(connection, titles: list[dict], chance: random.Random) -> None:
-    fields = [name for name in titles[0] if name not in ("kind", "popularity")]
+def add_history(connection, shelf: list[tuple[int, float]], chance: random.Random) -> None:
+    """Rate two titles out of three, and plan some of the others."""
     moment = datetime.now(UTC)
+    for title_id, expected in shelf:
+        fate = chance.random()
+        if fate < 0.66:
+            moment -= timedelta(hours=chance.randint(20, 300))
+            day = moment.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+            rating = min(max(round(expected + chance.gauss(0, 0.9)), 1), 10)
+            connection.execute(
+                "INSERT INTO watches (title_id, watched_at) VALUES (?, ?)", (title_id, day))
+            connection.execute(
+                "INSERT INTO ratings VALUES (?, -1, ?, ?)", (title_id, rating, day))
+        elif fate < 0.8:
+            library.toggle_watchlist(connection, title_id)
+
+
+def fill_with_invented_titles(connection, titles: list[dict], chance: random.Random) -> None:
+    fields = [name for name in titles[0] if name not in ("kind", "popularity")]
+    shelf = []
     for title in titles:
         title_id = library.save_title(connection, {name: title[name] for name in fields})
         closest = sorted(
@@ -159,17 +185,27 @@ def fill(connection, titles: list[dict], chance: random.Random) -> None:
         library.save_details(
             connection, title_id, {},
             invent_episodes(title, chance) if title["media_type"] == "show" else (), closest[:12])
-        fate = chance.random()
-        if fate < 0.66:
-            moment -= timedelta(hours=chance.randint(20, 300))
-            day = moment.strftime("%Y-%m-%dT%H:%M:%S.000Z")
-            rating = round(title["community_rating"] + TASTE[title["kind"]] + chance.gauss(0, 0.9))
-            connection.execute(
-                "INSERT INTO watches (title_id, watched_at) VALUES (?, ?)", (title_id, day))
-            connection.execute("INSERT INTO ratings VALUES (?, -1, ?, ?)",
-                               (title_id, min(max(rating, 1), 10), day))
-        elif fate < 0.8:
-            library.toggle_watchlist(connection, title_id)
+        shelf.append((title_id, title["community_rating"] + TASTE[title["kind"]]))
+    add_history(connection, shelf, chance)
+
+
+def fill_from_tmdb(connection, chance: random.Random) -> None:
+    """Draw popular titles of every kind, with their real details."""
+    chosen = []
+    for search, count in REAL_TITLES.items():
+        found, _ = tmdb.discover(Filters.from_query(QueryParams(search)))
+        chosen += chance.sample(found, min(count, len(found)))
+    chosen = tmdb.unique(chosen)
+    chance.shuffle(chosen)
+    with ThreadPoolExecutor(6) as pool:
+        details = list(pool.map(
+            lambda title: tmdb.details(title["media_type"], title["tmdb_id"]), chosen))
+    shelf = []
+    for fields, episodes, related in details:
+        title_id = library.save_title(connection, fields)
+        library.save_details(connection, title_id, fields, episodes, related)
+        shelf.append((title_id, fields["community_rating"] or 6))
+    add_history(connection, shelf, chance)
 
 
 def replace_tmdb(titles: list[dict]) -> None:
@@ -191,16 +227,23 @@ def replace_tmdb(titles: list[dict]) -> None:
 
 def main() -> None:
     chance = random.Random(4)
+    real = "--tmdb" in sys.argv
+    key = config.tmdb_key() if real else "demo"
+    if not key:
+        sys.exit("No TMDB key: save one in the settings page of the app first.")
     # Windows keeps the database file locked for a moment after the server stops.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         os.environ["REPAIRE_DATA"] = folder
-        os.environ["TMDB_API_KEY"] = "demo"
-        titles = invent_titles(chance)
-        chance.shuffle(titles)
-        replace_tmdb(titles)
+        os.environ["TMDB_API_KEY"] = key
         database.initialise()
         with closing(database.connect()) as connection, connection:
-            fill(connection, titles, chance)
+            if real:
+                fill_from_tmdb(connection, chance)
+            else:
+                titles = invent_titles(chance)
+                chance.shuffle(titles)
+                replace_tmdb(titles)
+                fill_with_invented_titles(connection, titles, chance)
         print(f"Demo library: http://{config.HOST}:{PORT}{config.FILMS_PATH} (Ctrl+C to stop)")
         uvicorn.run(app, host=config.HOST, port=PORT, log_level="warning")
 
