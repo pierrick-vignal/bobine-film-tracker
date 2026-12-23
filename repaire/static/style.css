@@ -154,7 +154,7 @@ button.quiet { background: transparent; border-color: transparent; color: inheri
 /* Home: the screen. Its height never depends on the text. */
 .backdrop { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
 .screen { margin: -2.5rem calc(-1 * var(--edge)) 0; }
-.stage { position: relative; height: clamp(25rem, 62vh, 42rem); margin-right: var(--edge); overflow: hidden; border: 4px solid var(--accent); border-left: 0; border-radius: 0 100vh 100vh 0; color: #fff; }
+.stage { position: relative; height: clamp(25rem, 62vh, 42rem); color: #fff; }
 .stage article { position: absolute; inset: 0; isolation: isolate; display: flex; align-items: flex-end; padding: 0 var(--edge) 2rem; overflow: hidden; }
 .stage article::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, var(--ground), #0b0c0eb3 22%, #0000 65%), linear-gradient(to right, #000b, #0000 65%); }
 .screen-text { max-width: 44rem; }
@@ -256,10 +256,9 @@ dialog .quiet { justify-self: end; }
 .tiles dt { font-weight: 600; }
 .tiles dd { margin: 0; color: var(--soft); }
 .tiles .figure { order: -1; color: var(--ink); font-size: 2.75rem; font-weight: 700; line-height: 1.1; letter-spacing: -.04em; }
-.part { margin-top: 4rem; }
-.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); gap: 3rem 4rem; margin-top: 1.5rem; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); gap: 3rem 4rem; margin-top: 3rem; }
 .figures > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-.figures h3 { margin: 0 0 .75rem; font-size: 1.4rem; line-height: 1.2; letter-spacing: -.02em; }
+.figures h2 { margin: 0 0 .75rem; font-size: 1.4rem; line-height: 1.2; letter-spacing: -.02em; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .columns { table-layout: fixed; text-align: center; }
@@ -314,7 +313,6 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
   .find { order: 2; flex: 1 1 100%; max-width: none; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 1.5rem 1rem; }
   .sheet { grid-template-columns: minmax(0, 1fr); padding-top: 1rem; }
-  .stage { border-radius: 0 4rem 4rem 0; }
   .sheet > .poster { width: 10rem; }
   .scale button, dialog .scale button { width: 2.6rem; }
   .tools .range, .sort { width: 100%; }

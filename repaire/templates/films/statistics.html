@@ -4,7 +4,7 @@
 {% macro ranking(title, rows, first, unit="Titles", mark="My average") %}
 {% if rows %}
 <section>
-  <h3>{{ title }}</h3>
+  <h2>{{ title }}</h2>
   <table class="ranking">
     <thead><tr><th>{{ first }}</th><th>{{ unit }}</th><th>{{ mark }}</th></tr></thead>
     <tbody>{% for row in rows %}<tr><th scope="row"{% if row.id %} title="{{ row.label }}"{% endif %}>{% if row.id %}<a href="{{ films_path }}/title/{{ row.id }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}</th><td><span class="bar-cell"><span style="width:{{ (row.share * 100)|round(1) }}%"></span></span>{{ row.count|number }}</td><td>{% if row.average %}{{ row.average if row.id else row.average|score }}{% else %}–{% endif %}</td></tr>{% endfor %}</tbody>
@@ -26,61 +26,45 @@
   {{ tile(stats.planned|number, "titles to watch", "%s hours to see them all"|format(stats.planned_hours|number)) }}
 </dl>
 
-<section class="part">
-  <div class="section-head"><h2>My ratings</h2></div>
-  <div class="figures">
-    <section>
-      <h3>How I rate</h3>
-      <table class="columns"><caption>Titles for each rating</caption>
-        <tbody><tr>{% for row in stats.histogram %}<td><span>{{ row.count }}</span><span class="column" style="height:{{ (row.share * 10)|round(2) }}rem"></span></td>{% endfor %}</tr></tbody>
-        <tfoot><tr>{% for row in stats.histogram %}<th scope="col">{{ row.value }}</th>{% endfor %}</tr></tfoot>
-      </table>
-    </section>
-    <section>
-      <h3>Am I getting harsher?</h3>
-      <table class="columns"><caption>Average of the ratings given each quarter, out of 10</caption>
-        <tbody><tr>{% for row in stats.quarters %}<td title="{{ row.count }} rating{{ "s" if row.count > 1 }}"><span>{{ row.average|score }}</span><span class="column" style="height:{{ row.average|round(2) }}rem"></span></td>{% endfor %}</tr></tbody>
-        <tfoot><tr>{% for row in stats.quarters %}<th scope="col">{{ row.label[5:] }}<br>{{ row.label[:4] }}</th>{% endfor %}</tr>
-        <tr class="soft">{% for row in stats.quarters %}<td>{{ row.count }}</td>{% endfor %}</tr></tfoot>
-      </table>
-      <p class="soft">Last line: number of ratings. The first quarter can hold everything rated when joining Trakt.</p>
-    </section>
-    {% if stats.genre_gaps %}
-    <section>
-      <h3>Me against the public</h3>
-      <table class="ranking"><caption>Average gap by genre, in points. To the right, I rate higher.</caption>
-        <thead><tr><th>Genre</th><th></th><th>Gap</th></tr></thead>
-        <tbody>{% for row in stats.genre_gaps %}<tr title="{{ row.count }} titles"><th scope="row">{{ row.label }}</th><td><span class="gap-cell"><span{% if row.gap < 0 %} class="below"{% endif %} style="--size:{{ (row.share * 0.95)|round(3) }}"></span></span></td><td>{{ "%+.1f"|format(row.gap) }}</td></tr>{% endfor %}</tbody>
-      </table>
-    </section>
-    {% endif %}
-    {{ ranking("Genres", stats.genres, "Genre") }}
-  </div>
-</section>
+<div class="figures">
+  <section>
+    <h2>How I rate</h2>
+    <table class="columns"><caption>Titles for each rating</caption>
+      <tbody><tr>{% for row in stats.histogram %}<td><span>{{ row.count }}</span><span class="column" style="height:{{ (row.share * 10)|round(2) }}rem"></span></td>{% endfor %}</tr></tbody>
+      <tfoot><tr>{% for row in stats.histogram %}<th scope="col">{{ row.value }}</th>{% endfor %}</tr></tfoot>
+    </table>
+  </section>
+  <section>
+    <h2>Am I getting harsher?</h2>
+    <table class="columns"><caption>Average of the ratings given each quarter, out of 10</caption>
+      <tbody><tr>{% for row in stats.quarters %}<td title="{{ row.count }} rating{{ "s" if row.count > 1 }}"><span>{{ row.average|score }}</span><span class="column" style="height:{{ row.average|round(2) }}rem"></span></td>{% endfor %}</tr></tbody>
+      <tfoot><tr>{% for row in stats.quarters %}<th scope="col">{{ row.label[5:] }}<br>{{ row.label[:4] }}</th>{% endfor %}</tr>
+      <tr class="soft">{% for row in stats.quarters %}<td>{{ row.count }}</td>{% endfor %}</tr></tfoot>
+    </table>
+    <p class="soft">Last line: number of ratings. The first quarter can hold everything rated when joining Trakt.</p>
+  </section>
+  {% if stats.genre_gaps %}
+  <section>
+    <h2>Me against the public</h2>
+    <table class="ranking"><caption>Average gap by genre, in points. To the right, I rate higher.</caption>
+      <thead><tr><th>Genre</th><th></th><th>Gap</th></tr></thead>
+      <tbody>{% for row in stats.genre_gaps %}<tr title="{{ row.count }} titles"><th scope="row">{{ row.label }}</th><td><span class="gap-cell"><span{% if row.gap < 0 %} class="below"{% endif %} style="--size:{{ (row.share * 0.95)|round(3) }}"></span></span></td><td>{{ "%+.1f"|format(row.gap) }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  {% endif %}
+  {{ ranking("Genres", stats.genres, "Genre") }}
+  {{ ranking("Types", stats.kinds, "Type") }}
+  {{ ranking("Release decades", stats.decades, "Decade") }}
+  {{ ranking("Original languages", stats.languages, "Language") }}
+  {{ ranking("Film length", stats.lengths, "Length", "Films") }}
+  {{ ranking("Directors", stats.directors, "Three films or more", "Films") }}
+  {{ ranking("Actors", stats.actors, "Four titles or more") }}
+  {{ ranking("Series that took the most time", stats.longest, "Series", "Hours", "My rating") }}
+</div>
 
 <div class="all-seen">
 {{ gap_rail("higher", "I liked them more than the public", stats.higher) }}
 {{ gap_rail("lower", "I liked them less than the public", stats.lower) }}
+{% if stats.hidden %}{% call parts.rail("hidden", "Hidden gems: rated 8 or more, known by few") %}{% for title in stats.hidden %}{{ parts.card(title, "%s votes"|format(title.community_votes|number)) }}{% endfor %}{% endcall %}{% endif %}
 </div>
-
-<section class="part">
-  <div class="section-head"><h2>What I watch</h2></div>
-  <div class="figures">
-    {{ ranking("Types", stats.kinds, "Type") }}
-    {{ ranking("Release decades", stats.decades, "Decade") }}
-    {{ ranking("Original languages", stats.languages, "Language") }}
-    {{ ranking("Film length", stats.lengths, "Length", "Films") }}
-    {{ ranking("Series that took the most time", stats.longest, "Series", "Hours", "My rating") }}
-  </div>
-</section>
-
-<section class="part">
-  <div class="section-head"><h2>Favourite people</h2></div>
-  <div class="figures">
-    {{ ranking("Directors", stats.directors, "Three films or more", "Films") }}
-    {{ ranking("Actors", stats.actors, "Four titles or more") }}
-  </div>
-</section>
-
-{% if stats.hidden %}<div class="all-seen">{% call parts.rail("hidden", "Hidden gems: rated 8 or more, known by few") %}{% for title in stats.hidden %}{{ parts.card(title, "%s votes"|format(title.community_votes|number)) }}{% endfor %}{% endcall %}</div>{% endif %}
 {% endblock %}
