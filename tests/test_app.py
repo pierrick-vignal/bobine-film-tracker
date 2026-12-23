@@ -140,7 +140,7 @@ def test_kinds_and_hours(base):
     library.save_details(base, gold, {"genre_ids": ",16,", "runtime": 90})
     library.save_details(base, dune, {"genre_ids": ",99,", "runtime": 60})
     library.save_details(base, dark, {"title": "Dark"}, episodes())
-    assert select(base, "type=cartoon") == {"Gold"}
+    assert select(base, "type=anime") == {"Gold"}
     assert stats.minutes_watched(base) == 90 + 2 * 50  # two of its episodes were seen
     library.mark_seen(base, dune)
     assert select(base, "type=documentary&type=series") == {"Dune", "Dark"}
@@ -160,7 +160,7 @@ def test_discover_queries():
     assert film["with_genres"] == "878" and film["sort_by"] == "vote_average.desc"
     assert (film["vote_average.gte"], film["vote_count.gte"]) == (8, 200)
     assert film["primary_release_date.lte"] == "1999-12-31"
-    assert all(query["with_original_language"] == "ja|zh|cn|ko" for _, query in build("type=anime"))
+    assert all(query["with_genres"] == "16" for _, query in build("type=anime"))
 
 
 def candidate(tmdb_id, title, genre):
@@ -350,3 +350,20 @@ def test_key_is_checked_before_being_saved(client, monkeypatch):
     monkeypatch.setattr(tmdb, "request", refuse)
     assert "TMDB refuses" in client.post("/bobine/settings/key", data={"key": "bad"}).text
     assert config.tmdb_key() == ""
+
+
+def test_statistics_put_the_widest_gaps_first(client, base):
+    base.execute("DELETE FROM titles")
+    for number, (mine, public) in enumerate([(9, 8.5), (10, 5.0), (3, 8.0), (6, 7.0)], 1):
+        base.execute(
+            """INSERT INTO titles (id, media_type, tmdb_id, title, community_rating,
+               community_votes, runtime) VALUES (?, 'movie', ?, ?, ?, 500, 100)""",
+            (number, 5000 + number, f"Film {number}", public))
+        library.rate(base, number, mine)
+    base.commit()
+    figures = stats.statistics(base)
+    assert [row["id"] for row in figures["higher"]] == [2, 1]
+    assert [row["id"] for row in figures["lower"]] == [3, 4]
+    assert figures["agreement"] == 0.5
+    assert figures["lengths"][0]["label"] == "1h30 to 2h"
+    assert "+5.0 against the public" in client.get("/bobine/statistics").text

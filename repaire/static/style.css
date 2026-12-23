@@ -154,7 +154,7 @@ button.quiet { background: transparent; border-color: transparent; color: inheri
 /* Home: the screen. Its height never depends on the text. */
 .backdrop { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
 .screen { margin: -2.5rem calc(-1 * var(--edge)) 0; }
-.stage { position: relative; height: clamp(25rem, 62vh, 42rem); margin-right: var(--edge); overflow: hidden; border: .9rem solid var(--accent); border-left: 0; border-radius: 0 100vh 100vh 0; color: #fff; }
+.stage { position: relative; height: clamp(25rem, 62vh, 42rem); margin-right: var(--edge); overflow: hidden; border: 4px solid var(--accent); border-left: 0; border-radius: 0 100vh 100vh 0; color: #fff; }
 .stage article { position: absolute; inset: 0; isolation: isolate; display: flex; align-items: flex-end; padding: 0 var(--edge) 2rem; overflow: hidden; }
 .stage article::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, var(--ground), #0b0c0eb3 22%, #0000 65%), linear-gradient(to right, #000b, #0000 65%); }
 .screen-text { max-width: 44rem; }
@@ -167,7 +167,7 @@ button.quiet { background: transparent; border-color: transparent; color: inheri
 .strip button { position: relative; padding: 0; min-height: 0; border: 0; border-radius: 4px 5rem 5rem 4px; overflow: hidden; background: var(--raised); color: #fff; text-align: left; }
 .strip img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
 .strip span { position: absolute; inset: auto 0 0; padding: 1.75rem 2.2rem .5rem .6rem; font-size: .85rem; line-height: 1.15; background: linear-gradient(transparent, #000d); }
-.strip [aria-pressed=true] { outline: 5px solid var(--accent); }
+.strip [aria-pressed=true] { outline: 4px solid var(--accent); }
 .facts { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; margin-top: .9rem; font-weight: 600; }
 .overview { max-width: 65ch; margin-top: .9rem; }
 
@@ -251,10 +251,15 @@ dialog .quiet { justify-self: end; }
 /* Statistics */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; margin-bottom: 1.25rem; }
 .page-head h1 { font-size: clamp(2.25rem, 4.5vw, 3.75rem); }
-.headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6rem; font-size: 1.5rem; }
-.headline strong { font-size: 4.5rem; line-height: 1; letter-spacing: -.05em; }
-.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); gap: 3rem 4rem; margin-top: 3rem; }
-.figures h2 { font-size: 1.6rem; margin-bottom: .75rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(11rem, 22%), 1fr)); gap: .75rem; margin: 0; }
+.tiles div { display: flex; flex-direction: column; padding: 1rem 1.75rem 1.1rem 1.25rem; border-radius: var(--bowl-large); background: var(--panel); }
+.tiles dt { font-weight: 600; }
+.tiles dd { margin: 0; color: var(--soft); }
+.tiles .figure { order: -1; color: var(--ink); font-size: 2.75rem; font-weight: 700; line-height: 1.1; letter-spacing: -.04em; }
+.part { margin-top: 4rem; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); gap: 3rem 4rem; margin-top: 1.5rem; }
+.figures > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.figures h3 { margin: 0 0 .75rem; font-size: 1.4rem; line-height: 1.2; letter-spacing: -.02em; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .columns { table-layout: fixed; text-align: center; }
@@ -264,7 +269,13 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .ranking th { text-align: left; font-weight: 600; white-space: nowrap; padding: .4rem 1rem .4rem 0; }
 .ranking thead th { color: var(--soft); }
 .ranking td:nth-child(2) { width: 100%; white-space: nowrap; }
+.ranking th[scope=row] { max-width: 15rem; overflow: hidden; text-overflow: ellipsis; }
 .ranking td:last-child { text-align: right; }
+.ranking th a { text-decoration: none; }
+.ranking th a:hover { text-decoration: underline; }
+.gap-cell { position: relative; display: block; height: 1.5rem; min-width: 8rem; border-left: 1px solid var(--line); margin-left: 50%; }
+.gap-cell span { position: absolute; top: .4rem; left: 0; height: .7rem; width: calc(var(--size) * 100%); border-radius: 0 4px 4px 0; background: var(--mine); }
+.gap-cell .below { left: auto; right: 100%; border-radius: 4px 0 0 4px; background: var(--public); }
 .bar-cell { display: inline-block; width: calc(100% - 4.5rem); margin-right: .6rem; vertical-align: middle; }
 .bar-cell span { display: block; height: .7rem; border-radius: 0 4px 4px 0; background: var(--estimate); }
 

@@ -72,7 +72,7 @@ FIRST_NAMES = ["Ada", "Bruno", "Carla", "Dario", "Edith", "Farid", "Greta", "Hug
 LAST_NAMES = ["Abelow", "Brandt", "Corvo", "Dunmore", "Estrel", "Falk", "Grimaud", "Holt", "Ivers"]
 REAL_TITLES = {  # search: number of titles drawn from its first results
     "type=film&sort=votes": 45, "type=series&sort=votes": 20, "type=series&sort=trending": 15,
-    "type=anime&sort=votes": 20, "type=cartoon&sort=votes": 10, "type=documentary&sort=votes": 5,
+    "type=anime&sort=votes": 30, "type=documentary&sort=votes": 5,
 }
 OVERVIEW = "An invented title from the demo library. {} is nowhere to be found in cinemas."
 
