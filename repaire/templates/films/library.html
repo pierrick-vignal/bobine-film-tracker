@@ -1,0 +1,12 @@
+{% extends "films/layout.html" %}
+{% block title %}Library – {{ films_name }}{% endblock %}
+{% block main %}
+<h1>Library</h1>
+{{ parts.filters(criteria, options, "library", sorts) }}
+<section id="results" class="all-seen" aria-live="polite">
+    <p class="count">{{ total|number }} title{{ "s" if total != 1 }}</p>
+    {% if not rows %}<p>Nothing matches. Widen a rating or remove a genre.</p>{% endif %}
+    <div class="grid">{% for title in rows %}{{ parts.card(title) }}{% endfor %}</div>
+    {{ parts.pages(criteria, more) }}
+</section>
+{% endblock %}

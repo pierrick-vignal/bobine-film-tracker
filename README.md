@@ -1,0 +1,133 @@
+# Bobine, a self-hosted film and series tracker
+
+Web app that keeps track of the films, series and anime I watch and rate, and estimates the rating
+I would give to the ones I have not seen. It replaces my Trakt account: one import brings the whole
+history over. Built with FastAPI, SQLite and the [TMDB](https://www.themoviedb.org) catalogue.
+
+![Recommendations sorted by estimated rating](docs/img/explore.jpg)
+
+> **Scope.** One user, on their own computer: there is no login, and the server only answers
+> to that computer. It is not deployed anywhere. The screenshots come from the demo, whose titles,
+> ratings and posters are invented. The rating estimate is only slightly better than simple
+> baselines, see [Results](#results).
+
+## Quick start
+
+Needs [uv](https://docs.astral.sh/uv/). The demo needs no account and no key:
+
+```bash
+uv sync
+uv run python scripts/demo.py     # http://127.0.0.1:8485/bobine
+```
+
+With a real library:
+
+```bash
+uv run python launch.pyw          # http://127.0.0.1:8484/bobine
+```
+
+Then, in the settings page, add a free [TMDB key](https://www.themoviedb.org/settings/api) and import
+a Trakt export. On Windows, a shortcut to `pythonw launch.pyw` starts the app without a terminal.
+
+## Features
+
+- Browse the TMDB catalogue, or the library, by type, genre, year and rating ranges
+- Mark as watched, rate from 1 to 10 or add to the watchlist, straight from the posters
+- Keep only what is on streaming in at least one country (no rental, no cinema)
+- Recommendations sorted by estimated rating, and a random pick from the watchlist
+- Calendar of new episodes, for the series rated 6 or more
+- Statistics: hours watched, ratings, genres, favourite directors and actors
+- Daily local backups, plus a copy in a folder of your choice, such as a synchronised one
+
+![Statistics page](docs/img/statistics.jpg)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[Trakt export<br/>zip of JSON files] -->|trakt_import.py| B[(SQLite)]
+    C[TMDB API] -->|enrichment.py<br/>background refresh| B
+    B -->|recommendations.py| D[Ridge regression<br/>estimated ratings]
+    B --> E[FastAPI + Jinja]
+    C -->|live search, cached trends| E
+    D --> E
+    E --> F[Browser]
+```
+
+- **One view for the status.** Viewings, ratings and the watchlist are separate tables. The
+  `library` SQL view derives from them whether a title is seen or planned, so it is never stored twice.
+- **Repeatable import.** Trakt splits long lists into numbered files, and gave new identifiers to
+  the history between two exports: matching on them would have doubled 11,581 viewings. A viewing is
+  therefore recognised by its title, episode and date.
+- **No front-end build.** Pages are rendered on the server, with a short script to avoid full reloads.
+
+## Rating estimate
+
+TMDB lists related titles for each title of the library: these are the candidates. Each one is
+described by a few numbers:
+
+| Feature | Meaning |
+|---|---|
+| Neighbours | How I rated its related titles, weighted by closeness |
+| Genres | How I usually rate its genres |
+| Public rating | Pulled towards the average when votes are few |
+| Type | Series or not, anime or not |
+
+A ridge regression, written in plain Python, learns the weights from my ratings. When it describes a
+title I rated, that rating is left out of the neighbours and genres, otherwise the model would learn
+from the answer.
+
+### Results
+
+10-fold cross-validation on my 773 ratings, December 2026:
+
+| Prediction | Mean absolute error |
+|---|---|
+| Model | **1.21** |
+| Public rating | 1.23 |
+| My average rating | 1.25 |
+
+- The gain is small. The correlation between estimates and real ratings is 0.28.
+- Ranking is where it helps: I rated the top 20 % of its predictions 7.75 on average, against 7.11
+  for all titles.
+- The ratings are biased: I mostly watch what I expect to like, so there are few low ones to learn from.
+
+`uv run python -m repaire.films.recommendations` runs the same measure on the local library.
+
+## Tests
+
+```bash
+uv run ruff check .
+uv run pytest
+```
+
+The tests replace TMDB with fixed answers, so they need no key and no network. CI runs them on
+Linux and Windows. The browser script has no automated test.
+
+## Limits
+
+- A series that has been started counts as seen: there is no per-episode tracking.
+- All the lists of a Trakt export are merged into a single watchlist.
+- The TMDB key and the library are stored unencrypted in `data/`, which is not versioned.
+- An authentication layer would be needed before putting it online.
+
+## Layout
+
+```
+repaire/            hub page, settings, database and backups
+repaire/films/      Bobine: import, TMDB client, filters, statistics, recommendations
+repaire/templates/  Jinja pages
+repaire/static/     style, script, icons, font
+scripts/demo.py     invented library
+tests/              pytest
+launch.pyw          starts the server and opens the browser
+```
+
+`repaire` ("den" in French) is the hub that hosts the app. A second one, for savings and investments,
+is planned but not started.
+
+## License
+
+MIT. The Instrument Sans font is under the SIL Open Font License.
+This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability is
+provided by JustWatch through TMDB.

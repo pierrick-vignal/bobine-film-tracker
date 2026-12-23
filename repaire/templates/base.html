@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ hub_name }}{% endblock %}</title>
+<link rel="icon" type="image/svg+xml" href="/static/{% block icon %}hub{% endblock %}.svg">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+<noscript><style>.apply,#genres{display:flex!important}</style></noscript>
+</head>
+<body class="{% block theme %}{% endblock %}" data-path="{{ films_path }}">
+{% block body %}{% endblock %}
+</body>
+</html>

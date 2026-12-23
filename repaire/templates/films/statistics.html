@@ -1,0 +1,41 @@
+{% extends "films/layout.html" %}
+{% block title %}Statistics – {{ films_name }}{% endblock %}
+{% macro ranking(title, rows, first, unit="Titles") %}
+<section>
+  <h2>{{ title }}</h2>
+  <table class="ranking">
+    <thead><tr><th>{{ first }}</th><th>{{ unit }}</th><th>My average</th></tr></thead>
+    <tbody>{% for row in rows %}<tr><th scope="row">{{ row.label }}</th><td><span class="bar-cell"><span style="width:{{ (row.share * 100)|round(1) }}%"></span></span>{{ row.count }}</td><td>{{ row.average|score if row.average else "–" }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endmacro %}
+{% block main %}
+<h1>Statistics</h1>
+<p class="headline"><strong>{{ stats.hours|number }}</strong> hours watched, or {{ (stats.hours / 24)|round|int|number }} full days</p>
+<p>{{ stats.films|number }} films and {{ stats.series|number }} series.{% if stats.average and stats.public %} You rate them {{ stats.average|score }} on average, the public {{ stats.public|score }}.{% endif %}</p>
+<div class="figures">
+  <section>
+    <h2>How I rate</h2>
+    <table class="columns"><caption>Titles for each rating</caption>
+      <tbody><tr>{% for row in stats.histogram %}<td><span>{{ row.count }}</span><span class="column" style="height:{{ (row.share * 10)|round(2) }}rem"></span></td>{% endfor %}</tr></tbody>
+      <tfoot><tr>{% for row in stats.histogram %}<th scope="col">{{ row.value }}</th>{% endfor %}</tr></tfoot>
+    </table>
+  </section>
+  <section>
+    <h2>Am I getting harsher?</h2>
+    <table class="columns"><caption>Average of the ratings given each quarter, out of 10</caption>
+      <tbody><tr>{% for row in stats.quarters %}<td title="{{ row.count }} rating{{ "s" if row.count > 1 }}"><span>{{ row.average|score }}</span><span class="column" style="height:{{ row.average|round(2) }}rem"></span></td>{% endfor %}</tr></tbody>
+      <tfoot><tr>{% for row in stats.quarters %}<th scope="col">{{ row.label[5:] }}<br>{{ row.label[:4] }}</th>{% endfor %}</tr>
+      <tr class="soft">{% for row in stats.quarters %}<td>{{ row.count }}</td>{% endfor %}</tr></tfoot>
+    </table>
+    <p class="soft">Last line: number of ratings. The first quarter can hold everything rated when joining Trakt.</p>
+  </section>
+  {{ ranking("Types", stats.kinds, "Type") }}
+  {{ ranking("Release decades", stats.decades, "Decade") }}
+  {{ ranking("Genres", stats.genres, "Genre") }}
+  {{ ranking("Favourite directors", stats.directors, "Three films or more", "Films") }}
+  {{ ranking("Favourite actors", stats.actors, "Four titles or more") }}
+</div>
+{% call parts.rail("higher", "I liked them more than the public") %}{% for title in stats.higher %}{{ parts.card(title) }}{% endfor %}{% endcall %}
+{% call parts.rail("lower", "I liked them less than the public") %}{% for title in stats.lower %}{{ parts.card(title) }}{% endfor %}{% endcall %}
+{% endblock %}

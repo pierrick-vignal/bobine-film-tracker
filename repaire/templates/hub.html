@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block theme %}hub{% endblock %}
+{% block body %}
+<header class="hub-bar">
+  <h1>{{ hub_name }}</h1>
+  {% if can_stop %}<form method="post" action="/stop"><button class="quiet">Turn off</button></form>{% endif %}
+</header>
+<main class="doors">
+  <a class="door door-films" href="{{ films_path }}">
+    <img src="/static/films.svg" alt="">
+    <h2>{{ films_name }}</h2>
+    <p>Films, series and anime</p>
+    <p class="door-foot">{{ totals.movies|number }} films and {{ totals.shows|number }} series watched</p>
+  </a>
+  <section class="door door-money">
+    <img src="/static/money.svg" alt="">
+    <h2>{{ money_name }}</h2>
+    <p>Savings and investments</p>
+    <p class="door-foot">Not built yet</p>
+  </section>
+</main>
+{% endblock %}

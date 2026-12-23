@@ -1,0 +1,26 @@
+{% extends "films/layout.html" %}
+{% block title %}Calendar – {{ films_name }}{% endblock %}
+{% block main %}
+<h1>Calendar</h1>
+<p class="intro">New episodes of the series you rated {{ minimum }} or more.</p>
+{% for first, weeks in months %}
+<section class="month">
+  <h2>{{ first.strftime("%B %Y") }}</h2>
+  <div class="week-days" aria-hidden="true">{% for name in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun") %}<span>{{ name }}</span>{% endfor %}</div>
+  <ol class="days">
+    {% for week in weeks %}{% for day in week %}
+    {% if day.month != first.month %}<li class="blank-day" aria-hidden="true"></li>
+    {% else %}
+    {% set rows = by_day.get(day.isoformat(), []) %}
+    <li class="{{ 'today' if day == today }}{{ ' past' if day < today }}{{ ' empty' if not rows }}">
+      <span class="number"><span class="long">{{ day.strftime("%A") }} </span>{{ day.day }}{% if day == today %} <span>Today</span>{% endif %}</span>
+      {% for row in rows %}
+      <a href="{{ films_path }}/title/{{ row.id }}">{{ parts.poster(row, "w185") }}<span><strong>{{ row.title }}</strong><span class="soft">{{ parts.episodes(row) }}</span></span></a>
+      {% endfor %}
+    </li>
+    {% endif %}
+    {% endfor %}{% endfor %}
+  </ol>
+</section>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "films/layout.html" %}
+{% block title %}{{ films_name }}{% endblock %}
+{% block main %}
+{% if error %}<p class="problem">{{ error }}</p>{% endif %}
+{% if new %}
+<section class="screen" aria-label="New on streaming">
+  <div class="stage">
+    {% for title in new %}
+    <article id="screen-{{ loop.index }}"{% if not loop.first %} hidden{% endif %}>
+      <img class="backdrop" src="{{ title.backdrop_path|image('w1280') }}" alt=""{% if not loop.first %} loading="lazy"{% endif %}>
+      <div class="screen-text">
+        <h1><a href="{{ parts.link(title) }}">{{ title.title }}</a></h1>
+        <p class="facts">{{ parts.mine(title) }}{{ parts.scores(title) }}<span>{{ kind_name(title) }}</span>{% if title.year %}<span>{{ title.year }}</span>{% endif %}{% if title.status == "seen" %}<span>Seen</span>{% endif %}</p>
+        <p class="overview">{{ title.overview }}</p>
+        <a class="button" href="{{ parts.link(title) }}">View details</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="strip">
+    {% for title in new %}<button type="button" data-screen="screen-{{ loop.index }}" aria-pressed="{{ 'true' if loop.first else 'false' }}"><img src="{{ title.backdrop_path|image('w300') }}" alt=""><span>{{ title.title }}</span></button>{% endfor %}
+  </div>
+</section>
+{% endif %}
+{% if suggestions %}{% call parts.rail("suggested", "Recommendations", films_path ~ "/explore?sort=estimate&hide_planned=yes", "All recommendations") %}{% for title in suggestions %}{{ parts.card(title, dismissable=True) }}{% endfor %}{% endcall %}{% endif %}
+{% if calendar %}
+<section class="rail" aria-labelledby="calendar">
+  <div class="section-head"><h2 id="calendar">Calendar</h2><a href="{{ films_path }}/calendar">Full calendar</a></div>
+  <div class="track releases" tabindex="0" aria-labelledby="calendar">{% for row in calendar %}{{ parts.release(row) }}{% endfor %}</div>
+</section>
+{% endif %}
+{% if recent %}{% call parts.rail("recent", "Last watched", films_path ~ "/library", "Full history") %}{% for title in recent %}{{ parts.card(title, title.last_watched_at|short_date) }}{% endfor %}{% endcall %}
+{% else %}<h2>Your library is empty</h2><p>Import your Trakt export from the <a href="{{ films_path }}/settings">settings</a>, or search a first title at the top of the page.</p>{% endif %}
+{% if trending %}{% call parts.rail("trending", "Most watched this week", films_path ~ "/explore?sort=trending&streaming=yes", "All trending titles") %}{% for title in trending %}{{ parts.card(title) }}{% endfor %}{% endcall %}{% endif %}
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "films/layout.html" %}
+{% block title %}Explore – {{ films_name }}{% endblock %}
+{% block main %}
+<h1>{% if criteria.text %}Results for “{{ criteria.text }}”{% else %}Explore{% endif %}</h1>
+{{ parts.filters(criteria, options, "explore", sorts) }}
+<section id="results" aria-live="polite">
+    {% if error %}<p class="problem">{{ error }}</p>
+    {% elif not rows %}<p>Nothing matches. {% if more %}Go to the next page or widen the filters.{% elif criteria.text %}Try the original title or a single word.{% else %}Widen a rating or remove a genre.{% endif %}</p>{% endif %}
+    <div class="grid">{% for title in rows %}{{ parts.card(title, dismissable=criteria.sort == "estimate" and not criteria.text) }}{% endfor %}</div>
+    {{ parts.pages(criteria, more) }}
+</section>
+{% endblock %}

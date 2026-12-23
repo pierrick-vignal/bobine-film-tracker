@@ -1,0 +1,46 @@
+{% extends "films/layout.html" %}
+{% block title %}{{ title.title }} – {{ films_name }}{% endblock %}
+{% set action = films_path ~ "/title/%s" % title.id %}
+{% block main %}
+{% if title.backdrop_path %}<img class="backdrop page-backdrop" src="{{ title.backdrop_path|image('w1280') }}" alt="">{% endif %}
+<article class="sheet" data-title-id="{{ title.id }}" data-title="{{ title.title }}"{% if title.rating %} data-rated{% endif %}{% if title.status == "seen" %} data-watched{% endif %}>
+  {{ parts.poster(title, "w500") }}
+  <div>
+    <h1>{{ title.title }}</h1>
+    {% if title.original_title and title.original_title != title.title %}<p class="soft">{{ title.original_title }}</p>{% endif %}
+    <p class="facts">{{ parts.scores(title) }}{% for fact in [kind_name(title), title.year, title.runtime|duration] if fact %}<span>{{ fact }}</span>{% endfor %}</p>
+    {% if title.genres %}<p class="soft">{{ title.genres }}</p>{% endif %}
+    {% if title.overview %}<p class="overview">{{ title.overview }}</p>{% endif %}
+    {% if title.directors or title.actors %}<p class="credits">{% if title.directors %}By <strong>{{ title.directors }}</strong>{% endif %}{% if title.actors %}<br>With {{ title.actors }}{% endif %}</p>{% endif %}
+
+    {% set seen = title.status == "seen" %}
+    <div class="my-rating{{ ' empty' if not title.rating }}">
+      <p><strong>{{ title.rating or "–" }}</strong><span>/10</span></p>
+      <form method="post" action="{{ action }}/rating">
+        <span id="my-rating">My rating</span>
+        <div class="scale" role="group" aria-labelledby="my-rating">{{ parts.scale(title.rating) }}</div>
+      </form>
+    </div>
+
+    <div class="actions">
+      <form method="post" action="{{ action }}/seen" data-seen{% if title.rating %} data-confirm="Mark “{{ title.title }}” as not watched? Your rating will be removed."{% endif %}><button{% if seen %} class="plain"{% endif %} aria-pressed="{{ 'true' if seen else 'false' }}">{{ parts.eye() }}{{ "Watched" if seen else "Mark as watched" }}</button></form>
+      <form method="post" action="{{ action }}/watchlist"><button class="plain" aria-pressed="{{ 'true' if title.planned_at else 'false' }}">{{ parts.bookmark() }}{{ "Watchlisted" if title.planned_at else "Add to watchlist" }}</button></form>
+      {% if title.plays %}<p class="soft">Last watched {{ title.last_watched_at|short_date }}</p>{% endif %}
+    </div>
+  </div>
+</article>
+
+{% if related %}{% call parts.rail("related", "More like this") %}{% for item in related %}{{ parts.card(item) }}{% endfor %}{% endcall %}{% endif %}
+
+{% if seasons %}
+<section class="rail seasons">
+  <div class="section-head"><h2>Episodes</h2></div>
+  {% for season in seasons %}
+  <details id="season-{{ season.number }}" class="fold">
+    <summary>{{ "Specials" if season.number == 0 else "Season %s" % season.number }}<span class="soft">{{ season.episodes|length }} episode{{ "s" if season.episodes|length != 1 }}</span>{% if season.rating %}{{ parts.mine(season) }}{% endif %}</summary>
+    <ol>{% for episode in season.episodes %}<li><span class="when">{{ episode.number }}</span><span>{{ episode.name or "Episode %s" % episode.number }}</span><span class="soft">{{ episode.air_date|short_date }}</span></li>{% endfor %}</ol>
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "films/parts.html" as parts %}
+{% block theme %}films{% endblock %}
+{% block icon %}films{% endblock %}
+{% block body %}
+<header class="bar">
+  <a class="brand" href="{{ films_path }}"><img src="/static/films.svg" alt="">{{ films_name }}</a>
+  <nav>
+    {% for key, label in [("explore", "Explore"), ("library", "Library"), ("watchlist", "Watchlist"), ("statistics", "Statistics")] %}
+    <a href="{{ films_path }}/{{ key }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <form class="find" action="{{ films_path }}/explore" role="search">
+    <input type="search" name="title" placeholder="Search a title" aria-label="Search a title">
+  </form>
+  <a class="icon" href="{{ films_path }}/settings" title="Settings" aria-label="Settings"{% if section == "settings" %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.700 1.700 0 0 0 .34 1.870l.06.06a2 2 0 1 1-2.830 2.830l-.06-.06a1.700 1.700 0 0 0-2.880 1.210V21a2 2 0 0 1-4 0v-.09a1.700 1.700 0 0 0-2.910-1.200l-.06.06a2 2 0 1 1-2.830-2.830l.06-.06A1.700 1.700 0 0 0 3.090 14H3a2 2 0 0 1 0-4h.09a1.700 1.700 0 0 0 1.200-2.910l-.06-.06a2 2 0 1 1 2.830-2.830l.06.06A1.700 1.700 0 0 0 10 3.090V3a2 2 0 0 1 4 0v.09a1.700 1.700 0 0 0 2.910 1.200l.06-.06a2 2 0 1 1 2.830 2.830l-.06.06A1.700 1.700 0 0 0 20.910 10H21a2 2 0 0 1 0 4h-.09a1.700 1.700 0 0 0-1.510 1z"/></svg></a>
+  <a class="icon" href="/" title="{{ hub_name }}" aria-label="{{ hub_name }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.500 12 4l9 7.500M5.500 9.500V20h13V9.500M10 20v-6h4v6"/></svg></a>
+</header>
+<div class="page">
+{% if not has_key and section != "settings" %}
+<p class="notice">Posters, descriptions and new titles come from TMDB. <a href="{{ films_path }}/settings">Add the free key</a></p>
+{% elif progress.running %}
+<p class="notice" data-progress>Updating titles: <span>{{ progress.done }} of {{ progress.total }}</span></p>
+{% endif %}
+<main>{% block main %}{% endblock %}</main>
+</div>
+<dialog id="ask-rating" aria-labelledby="ask-title">
+  <form method="post">
+    <h2 id="ask-title">Your rating?</h2>
+    <p class="soft"></p>
+    <div class="scale">{{ parts.scale() }}</div>
+    <button type="button" class="quiet" data-close>Not now</button>
+  </form>
+</dialog>
+{% endblock %}

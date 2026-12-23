@@ -1,0 +1,119 @@
+{% macro link(title) %}{% if title.id %}{{ films_path }}/title/{{ title.id }}{% else %}{{ films_path }}/tmdb/{{ title.media_type }}/{{ title.tmdb_id }}{% endif %}{% endmacro %}
+
+{% macro poster(title, size="w342") %}
+{% if title.poster_path %}<img class="poster" src="{{ title.poster_path|image(size) }}" alt="" loading="lazy">
+{% else %}<span class="poster blank" aria-hidden="true">{{ title.title }}</span>{% endif %}
+{% endmacro %}
+
+{# Same box for every rating, one colour each: mine is solid and sits on the
+   poster, the estimate is dashed, the public one has a star. #}
+{% macro mine(title) %}{% if title.rating %}<span class="score mine" title="My rating">{{ title.rating }}</span>{% endif %}{% endmacro %}
+{% macro scores(title) %}
+<span class="ratings">
+  {% if title.expected and not title.rating %}<span class="score estimate" title="Estimated rating for me">{{ title.expected|score }}</span>{% endif %}
+  {% if title.community_rating %}<span class="score public" title="Public rating">{{ title.community_rating|score }}</span>{% endif %}
+</span>
+{% endmacro %}
+
+{% macro card(title, note="", dismissable=False) %}
+{% set seen = title.status == "seen" %}{% set planned = title.planned or title.planned_at %}
+<article class="card" data-type="{{ title.media_type }}" data-id="{{ title.tmdb_id }}" data-title="{{ title.title }}">
+  <a href="{{ link(title) }}">
+    <span class="frame">{{ poster(title) }}{{ mine(title) }}</span>
+    {{ scores(title) }}
+    <span class="card-title">{{ title.title }}</span>
+    <span class="soft">{% if note %}{{ note }}{% else %}{{ kind_name(title) }}{% if title.year %}, {{ title.year }}{% endif %}{% endif %}</span>
+  </a>
+  <div class="marks">
+    {% if dismissable %}<button class="mark cross" data-dismiss title="Not interested" aria-label="Not interested in {{ title.title }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>{% endif %}
+    <button class="mark" data-mark="seen" aria-pressed="{{ 'true' if seen else 'false' }}" title="Watched" aria-label="Watched: {{ title.title }}">{{ eye() }}</button>
+    <button class="mark" data-mark="planned" aria-pressed="{{ 'true' if planned else 'false' }}" title="Watchlist" aria-label="Watchlist: {{ title.title }}">{{ bookmark() }}</button>
+  </div>
+</article>
+{% endmacro %}
+
+{% macro scale(current=None) %}{% for value in range(1, 11) %}<button name="rating" value="{{ value }}" aria-pressed="{{ 'true' if value == current else 'false' }}"{% if value == current %} title="Remove my rating"{% endif %}>{{ value }}</button>{% endfor %}{% endmacro %}
+{% macro eye() %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>{% endmacro %}
+{% macro bookmark() %}<svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M6 3.500h12V21l-6-4.500L6 21z"/></svg>{% endmacro %}
+
+{% macro episodes(row) %}S{{ row.season }} E{{ row.first }}{% if row.last > row.first %}–{{ row.last }}{% endif %}{% endmacro %}
+
+{% macro release(row) %}
+{% set day = row.day|to_day %}{% set when = row.day|countdown %}
+<a class="release{% if when in ("Today", "Tomorrow", "In 2 days") %} near{% endif %}" href="{{ films_path }}/title/{{ row.id }}">
+  <span class="tile"><span>{{ day.strftime("%b") }}</span><strong>{{ day.day }}</strong><span>{{ day.strftime("%a") }}</span></span>
+  {{ poster(row, "w185") }}
+  <span class="release-text"><span class="when">{{ when }}</span><strong>{{ row.title }}</strong><span class="soft">{{ episodes(row) }}</span></span>
+</a>
+{% endmacro %}
+
+{% macro rail(name, title, href="", label="") %}
+<section class="rail" aria-labelledby="{{ name }}">
+  <div class="section-head"><h2 id="{{ name }}">{{ title }}</h2>{% if href %}<a href="{{ href }}">{{ label }}</a>{% endif %}</div>
+  <div class="track" tabindex="0" aria-labelledby="{{ name }}">{{ caller() }}</div>
+</section>
+{% endmacro %}
+
+{% macro slider(name, label, criteria, options, step=1) %}
+{% set limits = options.RANGES[name] %}
+<fieldset class="range range-{{ name }}">
+  <legend>{{ label }} <output></output></legend>
+  <div>
+    <input type="range" name="{{ name }}_min" min="{{ limits[0] }}" max="{{ limits[1] }}" step="{{ step }}" value="{{ criteria.ranges[name][0] }}" aria-label="{{ label }}, minimum">
+    <input type="range" name="{{ name }}_max" min="{{ limits[0] }}" max="{{ limits[1] }}" step="{{ step }}" value="{{ criteria.ranges[name][1] }}" aria-label="{{ label }}, maximum">
+  </div>
+</fieldset>
+{% endmacro %}
+
+{% macro chip(name, value, label, checked) %}<label><input type="checkbox" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}><span>{{ label }}</span></label>{% endmacro %}
+
+{# page: "library", "watchlist" or "explore" #}
+{% macro filters(criteria, options, page, sorts=None) %}
+<form class="filters" data-live>
+  <details class="panel" open>
+    <summary>Filters</summary>
+    <div class="tools">
+      {% if criteria.text %}<input type="hidden" name="title" value="{{ criteria.text }}">
+      {% elif sorts %}
+      <fieldset class="sort"><legend>Sort</legend>
+        <select name="sort" aria-label="Sort by">{% for key, value in sorts.items() %}<option value="{{ key }}"{% if criteria.sort == key %} selected{% endif %}>{{ value[0] }}</option>{% endfor %}</select>
+        <label title="Low to high"><input type="checkbox" name="order" value="asc" aria-label="Low to high"{% if criteria.ascending %} checked{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5.500 13.500 12 20l6.500-6.500"/></svg></label>
+      </fieldset>
+      {% endif %}
+      <fieldset class="chips"><legend>Type</legend>
+        {% for key, label in options.KINDS.items() %}{{ chip("type", key, label, key in criteria.kinds) }}{% endfor %}
+      </fieldset>
+      {% if page == "library" %}{{ slider("rating", "My rating", criteria, options) }}
+      {% elif page == "explore" %}{{ slider("estimate", "Estimated for me", criteria, options, 0.5) }}{% endif %}
+      {{ slider("public", "Public rating", criteria, options, 0.5) }}
+      <fieldset class="years"><legend>Year</legend>
+        <input type="number" name="year_from" min="1880" max="2100" placeholder="From" aria-label="From year" value="{{ criteria.year_from or '' }}">
+        <input type="number" name="year_to" min="1880" max="2100" placeholder="To" aria-label="To year" value="{{ criteria.year_to or '' }}">
+      </fieldset>
+      {% if page == "explore" %}
+      <fieldset class="chips"><legend>Show</legend>
+        {{ chip("streaming", "yes", "Streaming", criteria.streaming) }}
+        {{ chip("hide_seen", "yes", "Hide watched", criteria.hide_seen) }}
+        {{ chip("hide_planned", "yes", "Hide watchlist", criteria.hide_planned) }}
+      </fieldset>
+      {% endif %}
+      <div class="last">
+        <button type="button" class="plain genres-button" aria-expanded="false" aria-controls="genres">Genres <span data-count></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 9 12 15.500 18.500 9"/></svg></button>
+        <button class="apply">Apply</button>
+        <a href="?{% if criteria.text %}title={{ criteria.text|urlencode }}{% endif %}">Clear</a>
+      </div>
+      <fieldset class="chips" id="genres" hidden aria-label="Genres">{% for key, value in options.GENRES.items() %}{{ chip("genre", key, value[0], key in criteria.genres) }}{% endfor %}</fieldset>
+    </div>
+  </details>
+</form>
+{% endmacro %}
+
+{% macro pages(criteria, more) %}
+{% if more or criteria.page > 1 %}
+<nav class="pages" aria-label="Pages">
+  {% if criteria.page > 1 %}<a href="{{ criteria.page_link(criteria.page - 1) }}">Previous page</a>{% endif %}
+  <span>Page {{ criteria.page }}</span>
+  {% if more %}<a href="{{ criteria.page_link(criteria.page + 1) }}">Next page</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}

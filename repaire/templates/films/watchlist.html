@@ -1,0 +1,12 @@
+{% extends "films/layout.html" %}
+{% block title %}Watchlist – {{ films_name }}{% endblock %}
+{% block main %}
+<div class="page-head"><h1>Watchlist</h1><a class="button" href="{{ films_path }}/surprise" data-surprise>Surprise me</a></div>
+{{ parts.filters(criteria, options, "watchlist") }}
+<section id="results" class="all-planned" aria-live="polite">
+    <p class="count">{{ total|number }} title{{ "s" if total != 1 }}</p>
+    {% if not rows %}<p>Nothing here. Add a title from its page, or clear the filters.</p>{% endif %}
+    <div class="grid">{% for title in rows %}{{ parts.card(title) }}{% endfor %}</div>
+    {{ parts.pages(criteria, more) }}
+</section>
+{% endblock %}
