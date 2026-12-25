@@ -1,0 +1,45 @@
+CREATE TABLE IF NOT EXISTS accounts (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    category TEXT NOT NULL,
+    status TEXT NOT NULL,
+    link TEXT NOT NULL DEFAULT '',
+    rate REAL,
+    monthly REAL,
+    minimum REAL,
+    automatic INTEGER NOT NULL DEFAULT 0,
+    target TEXT NOT NULL DEFAULT '',
+    next_step TEXT NOT NULL DEFAULT '',
+    next_date TEXT,
+    notes TEXT NOT NULL DEFAULT ''
+);
+
+-- What an account was worth on a day, and the money added (or taken out, when
+-- negative) since the entry before. The first entry counts entirely as money added.
+CREATE TABLE IF NOT EXISTS entries (
+    account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    value REAL NOT NULL,
+    added REAL NOT NULL DEFAULT 0,
+    example INTEGER NOT NULL DEFAULT 0,  -- invented, until real values replace it
+    PRIMARY KEY (account_id, day)
+);
+
+-- A typical month: what comes in (section "Income") and what is spent.
+CREATE TABLE IF NOT EXISTS month_lines (
+    id INTEGER PRIMARY KEY,
+    section TEXT NOT NULL,
+    label TEXT NOT NULL,
+    amount REAL NOT NULL
+);
+
+-- Things to do, about the site itself (site = 1) or the money. The next step of an account is
+-- stored with it, and comes here once done.
+CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY,
+    label TEXT NOT NULL,
+    due TEXT,
+    done_on TEXT,
+    account_id INTEGER REFERENCES accounts (id) ON DELETE CASCADE,
+    site INTEGER NOT NULL DEFAULT 0
+);

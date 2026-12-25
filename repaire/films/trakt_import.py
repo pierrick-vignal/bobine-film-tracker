@@ -67,14 +67,13 @@ def import_export(database, files: dict[str, list]) -> dict[str, int]:
             })
         return known[key]
 
-    def add_watch(title, season, number, watched_at, source_id) -> int:
+    def add_watch(title, season, number, watched_at) -> int:
         return database.execute(
-            """INSERT OR IGNORE INTO watches (title_id, season, number, watched_at, source_id)
-               SELECT :title, :season, :number, :watched_at, :source_id
+            """INSERT OR IGNORE INTO watches (title_id, season, number, watched_at)
+               SELECT :title, :season, :number, :watched_at
                WHERE NOT EXISTS (SELECT 1 FROM watches WHERE title_id = :title
                    AND season IS :season AND number IS :number AND watched_at = :watched_at)""",
-            {"title": title, "season": season, "number": number,
-             "watched_at": watched_at, "source_id": source_id},
+            {"title": title, "season": season, "number": number, "watched_at": watched_at},
         ).rowcount
 
     counts = {"watches": 0, "ratings": 0, "watchlist": 0}
@@ -83,15 +82,14 @@ def import_export(database, files: dict[str, list]) -> dict[str, int]:
         episode = entry.get("episode", {})
         counts["watches"] += add_watch(
             title_id(entry), episode.get("season"), episode.get("number"),
-            entry["watched_at"], f"trakt:{entry['id']}",
+            entry["watched_at"],
         )
 
     # The summaries can hold viewings that are missing from the history files.
     for entry in files.get("watched-movies", []):
         title = title_id(entry)
         if not database.execute("SELECT 1 FROM watches WHERE title_id = ?", (title,)).fetchone():
-            counts["watches"] += add_watch(
-                title, None, None, entry["last_watched_at"], f"trakt-movie:{title}")
+            counts["watches"] += add_watch(title, None, None, entry["last_watched_at"])
     for entry in files.get("watched-shows", []):
         title = title_id(entry)
         seen = {tuple(row) for row in database.execute(
@@ -101,8 +99,7 @@ def import_export(database, files: dict[str, list]) -> dict[str, int]:
                 place = (season["number"], episode["number"])
                 if place not in seen:
                     counts["watches"] += add_watch(
-                        title, *place, episode.get("last_watched_at") or entry["last_watched_at"],
-                        f"trakt-episode:{title}:{place[0]}:{place[1]}")
+                        title, *place, episode.get("last_watched_at") or entry["last_watched_at"])
 
     for name in ("ratings-movies", "ratings-shows", "ratings-seasons"):
         for entry in files.get(name, []):

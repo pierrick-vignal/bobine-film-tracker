@@ -21,7 +21,8 @@ LANGUAGES = {
     "pl": "Polish", "tr": "Turkish", "hi": "Hindi", "ar": "Arabic", "th": "Thai", "fi": "Finnish",
     "is": "Icelandic", "he": "Hebrew", "te": "Telugu", "id": "Indonesian", "uk": "Ukrainian",
 }
-LENGTHS = ((90, "Under 1h30"), (120, "1h30 to 2h"), (150, "2h to 2h30"), (10_000, "Over 2h30"))
+LENGTHS = ((90, "Under 1h30"), (120, "1h30 to 2h"), (150, "2h to 2h30"),
+           (float("inf"), "Over 2h30"))
 
 
 def average(values: list[float]) -> float | None:

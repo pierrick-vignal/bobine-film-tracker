@@ -18,7 +18,6 @@ CREATE TABLE IF NOT EXISTS titles (
     community_rating REAL,
     community_votes INTEGER,
     release_date TEXT,
-    production_status TEXT,
     is_anime INTEGER NOT NULL DEFAULT 0,
     details_updated_at TEXT,
     UNIQUE (media_type, tmdb_id),
@@ -42,11 +41,9 @@ CREATE TABLE IF NOT EXISTS watches (
     title_id INTEGER NOT NULL REFERENCES titles (id) ON DELETE CASCADE,
     season INTEGER,
     number INTEGER,
-    watched_at TEXT NOT NULL,
-    source_id TEXT UNIQUE
+    watched_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS watches_by_title ON watches (title_id, season, number);
-CREATE INDEX IF NOT EXISTS watches_by_date ON watches (watched_at);
 
 -- season = -1 rates the whole title.
 CREATE TABLE IF NOT EXISTS ratings (

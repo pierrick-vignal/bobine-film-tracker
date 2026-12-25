@@ -1,0 +1,21 @@
+{% extends "money/layout.html" %}
+{% block title %}Update – {{ money_name }}{% endblock %}
+{% block main %}
+<h1>Update the values</h1>
+{% if groups|selectattr(2)|list %}
+<p class="intro">Type only what changed. “Added” is the money you put in since the last value, with a minus for a withdrawal, so that it never counts as a gain.</p>
+<form method="post" action="{{ money_path }}/update" class="update" data-full>
+  {% for title, detail, members in groups if members %}
+  <section>
+    <h2>{{ title }}</h2><p class="soft">{{ detail }}</p>
+    <ul class="cards">{% for account in members %}<li class="{{ account.category }}">
+      <p class="card-head">{{ parts.logo(account.name, account.category) }}<span><strong>{% if account.link %}<a href="{{ account.link }}" target="_blank" rel="noreferrer" title="Open the website">{{ account.name }}</a>{% else %}{{ account.name }}{% endif %}</strong><small>{% if account.updated_on %}{{ account.value|euros }} on {{ account.updated_on|short_date }}{% else %}No value yet{% endif %}</small></span></p>
+      <label>New value<input name="value_{{ account.id }}" inputmode="decimal" aria-label="New value of {{ account.name }}" placeholder="{{ account.value|euros if account.value is not none else "€" }}"></label>
+      <label>Added<input name="added_{{ account.id }}" inputmode="decimal" aria-label="Added to or taken out of {{ account.name }}" placeholder="0"></label>
+    </li>{% endfor %}</ul>
+  </section>
+  {% endfor %}
+  <p class="save"><label for="day">Date</label><input id="day" name="day" type="date" value="{{ today }}" max="{{ today }}" required><button>Save the values</button></p>
+</form>
+{% else %}<p>No account to update. <a href="{{ money_path }}/accounts/new">Add one</a></p>{% endif %}
+{% endblock %}

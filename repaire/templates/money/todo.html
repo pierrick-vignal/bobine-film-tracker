@@ -1,0 +1,11 @@
+{% extends "money/layout.html" %}
+{% import "tasks.html" as tasks with context %}
+{% block title %}To do – {{ money_name }}{% endblock %}
+{% macro item(task) %}{% call(task) tasks.item(task) %}{% if task.account %}<a href="{{ parts.link(task.account.id) }}">{{ parts.logo(task.account.name, task.account.category) }}{{ task.account.name }}</a>{% endif %}{% endcall %}{% endmacro %}
+{% block main %}
+<h1>To do</h1>
+{{ tasks.new(money_path ~ "/todo") }}
+{% if left %}<ul class="tasks">{% for task in left %}{{ item(task) }}{% endfor %}</ul>
+{% else %}<p class="empty-chart">Nothing to do. The next step written on an account also appears here.</p>{% endif %}
+{% if done %}<details class="block edit" id="done"><summary>Done ({{ done|length }})</summary><ul class="tasks">{% for task in done %}{{ item(task) }}{% endfor %}</ul></details>{% endif %}
+{% endblock %}

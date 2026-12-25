@@ -1,3 +1,3 @@
 {% extends "base.html" %}
-{% block theme %}films{% endblock %}
-{% block body %}<main class="message"><h1>{{ message }}</h1><p><a href="{{ films_path }}">Back to {{ films_name }}</a></p></main>{% endblock %}
+{% block theme %}{{ "money" if in_money else "films" }}{% endblock %}
+{% block body %}<div class="page"><main class="message"><h1>{{ message }}</h1><p>{% if in_todo %}<a href="/todo">Back to the list</a>{% elif in_money %}<a href="{{ money_path }}">Back to {{ money_name }}</a>{% else %}<a href="{{ films_path }}">Back to {{ films_name }}</a>{% endif %}</p></main></div>{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% import "tasks.html" as tasks with context %}
+{% block title %}To do on the site – {{ hub_name }}{% endblock %}
+{% block body %}
+<header class="bar"><a class="brand" href="/"><img src="/static/hub.svg" alt="">{{ hub_name }}</a>{% include "home_link.html" %}</header>
+<div class="page"><main>
+  <h1>To do on the site</h1>
+  {{ tasks.new("/todo") }}
+  {% if left %}<ul class="tasks site">{% for task in left %}{{ tasks.item(task) }}{% endfor %}</ul>
+  {% else %}<p class="empty-chart">Nothing left to do on the site.</p>{% endif %}
+  {% if done %}<details class="block edit" id="done"><summary>Done ({{ done|length }})</summary><ul class="tasks site">{% for task in done %}{{ tasks.item(task) }}{% endfor %}</ul></details>{% endif %}
+</main></div>
+{% endblock %}
