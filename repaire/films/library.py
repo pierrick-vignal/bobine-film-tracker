@@ -68,7 +68,8 @@ def get_title(database, title_id: int) -> sqlite3.Row | None:
     return database.execute("SELECT * FROM library WHERE id = ?", (title_id,)).fetchone()
 
 
-def search_library(database, filters: Filters, planned: bool = False):
+def search_library(database, filters: Filters, planned: bool = False,
+                   page_size: int = PAGE_SIZE):
     """Return one page of seen (or planned) titles and the total number of matches."""
     clauses, values = filters.library_clauses()
     where = " AND ".join(["planned_at IS NOT NULL" if planned else "status = 'seen'", *clauses])
@@ -76,7 +77,7 @@ def search_library(database, filters: Filters, planned: bool = False):
     total = database.execute(f"SELECT COUNT(*) FROM library WHERE {where}", values).fetchone()[0]
     rows = database.execute(
         f"SELECT * FROM library WHERE {where} ORDER BY {order} LIMIT ? OFFSET ?",
-        [*values, PAGE_SIZE, (filters.page - 1) * PAGE_SIZE],
+        [*values, page_size, (filters.page - 1) * page_size],
     ).fetchall()
     return [dict(row) for row in rows], total
 

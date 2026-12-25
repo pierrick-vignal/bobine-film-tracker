@@ -1,3 +1,16 @@
 {% extends "base.html" %}
 {% block theme %}hub{% endblock %}
-{% block body %}<main class="message"><h1>{{ hub_name }} is off.</h1><p>You can close this tab. The desktop shortcut turns it back on.</p></main>{% endblock %}
+{% block body %}<main class="message"><h1>{{ hub_name }} is off.</h1><p>You can close this tab. The desktop shortcut turns it back on, and this page then reopens the home page.</p></main>
+<script>
+// Leave /stop, so that reloading this tab never sends the stop request again.
+history.replaceState(null, "", "/");
+let wasOff = false;
+setInterval(async () => {
+  try {
+    const response = await fetch("/health", { cache: "no-store" });
+    if (response.ok && wasOff) location.replace("/");
+  } catch {
+    wasOff = true;
+  }
+}, 2000);
+</script>{% endblock %}

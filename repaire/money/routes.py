@@ -1,0 +1,385 @@
+"""Pages and actions of the savings and investments tracker."""
+
+import secrets
+import sqlite3
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import FileResponse, RedirectResponse
+from starlette.datastructures import FormData
+
+from .. import config
+from ..database import Database
+from ..web import templates
+from . import portfolio, powens
+from .charts import flow, line_chart, tree_map
+
+router = APIRouter(prefix=config.MONEY_PATH)
+
+
+def page(request: Request, name: str, section: str = "", **context):
+    return templates.TemplateResponse(request, f"money/{name}.html", context | {
+        "section": section, "categories": portfolio.CATEGORIES, "statuses": portfolio.STATUSES,
+        "availability": portfolio.AVAILABLE,
+        "today": date.today().isoformat(),
+    })
+
+
+def back_to(path: str) -> RedirectResponse:
+    return RedirectResponse(router.prefix + path, status_code=303)
+
+
+def existing_account(database: Database, account_id: int) -> dict:
+    for account in portfolio.accounts(database):
+        if account["id"] == account_id:
+            return account
+    raise HTTPException(404, "This account does not exist.")
+
+
+ExistingAccount = Annotated[dict, Depends(existing_account)]
+
+
+def number(text: str, label: str) -> float | None:
+    try:
+        return portfolio.read_number(text)
+    except ValueError:
+        raise HTTPException(400, f"{label}: “{text}” is not a number. Go back to fix it.") from None
+
+
+def past_day(text: str) -> date:
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        raise HTTPException(400, "This date is not valid.") from None
+    if day > date.today():
+        raise HTTPException(400, "The date cannot be in the future.")
+    if day.year < 1970:
+        raise HTTPException(400, "Type the year with four digits, such as 2026.")
+    return day
+
+
+def any_day(text: str) -> str | None:
+    try:
+        return date.fromisoformat(text).isoformat() if text else None
+    except ValueError:
+        raise HTTPException(400, "This date is not valid.") from None
+
+
+def monthly_amount(text: str) -> float | None:
+    amount = number(text, "Paid in each month")
+    if amount is not None and amount < 0:
+        raise HTTPException(400, "The amount paid in each month cannot be negative.")
+    return amount
+
+
+async def account_form(request: Request) -> dict:
+    """Check the form that creates or edits an account."""
+    form = await request.form()
+    text = {name: str(form.get(name, "")).strip() for name in (
+        "name", "category", "status", "link", "target", "next_step", "next_date", "notes")}
+    if not text["name"]:
+        raise HTTPException(400, "An account needs a name.")
+    if text["category"] not in portfolio.CATEGORIES or text["status"] not in portfolio.STATUSES:
+        raise HTTPException(400, "Choose a category and a status from the lists.")
+    if text["link"] and not text["link"].startswith(("https://", "http://")):
+        raise HTTPException(400, "The link must start with https://")
+    rate = number(str(form.get("rate", "")), "Yearly rate")
+    if rate is not None and not -100 <= rate <= 100:
+        raise HTTPException(400, "The yearly rate must be a percentage, such as 11.5.")
+    return text | {
+        "next_date": any_day(text["next_date"]), "rate": rate,
+        "automatic": "automatic" in form,
+        "monthly": monthly_amount(str(form.get("monthly", ""))),
+        "minimum": number(str(form.get("minimum", "")), "Smallest investment"),
+    }
+
+
+AccountForm = Annotated[dict, Depends(account_form)]
+
+
+async def read_form(request: Request) -> FormData:
+    """Lets the routes that save values run outside the event loop, which a write could block."""
+    return await request.form()
+
+
+ValuesForm = Annotated[FormData, Depends(read_form)]
+
+
+@router.get("")
+def home(request: Request, database: Database):
+    found = portfolio.accounts(database)
+    points = portfolio.history(database)
+    lines = portfolio.month_lines(database)
+    month = portfolio.month(lines, found)
+    return page(request, "home", "home", totals=portfolio.totals(found), points=points,
+                yearly=portfolio.yearly_return(database), chart=line_chart(points),
+                examples=portfolio.has_examples(database), month=month, flow=flow(month),
+                income=portfolio.INCOME,
+                sections=list(dict.fromkeys(
+                    [portfolio.INCOME, *(line["section"] for line in lines)])),
+                maps=[way | {"groups": tree_map(way["groups"])}
+                      for way in portfolio.splits(found)])
+
+
+@router.get("/logos/{name}")
+def show_logo(name: str):
+    folder = config.data_dir() / "logos"
+    if name not in {path.name for path in folder.glob("*.png")}:
+        raise HTTPException(404, "This logo does not exist.")
+    return FileResponse(folder / name, headers={"Cache-Control": "max-age=86400"})
+
+
+def flow_line(section: Annotated[str, Form()] = "", label: Annotated[str, Form()] = "",
+              amount: Annotated[str, Form()] = "") -> tuple[str, str, float]:
+    section, label = section.strip(), label.strip()
+    value = number(amount, label or "Amount")
+    if not section or not label or not value or value < 0:
+        raise HTTPException(400, "A line needs a section, a name and a positive amount.")
+    if section.lower() == portfolio.INCOME.lower():
+        section = portfolio.INCOME
+    return section, label, value
+
+
+FlowLine = Annotated[tuple, Depends(flow_line)]
+
+
+@router.post("/cash-flow")
+def add_line(database: Database, line: FlowLine):
+    database.execute("INSERT INTO month_lines (section, label, amount) VALUES (?, ?, ?)", line)
+    return back_to("#cash-flow")
+
+
+@router.post("/cash-flow/{line_id}")
+def edit_line(database: Database, line_id: int, line: FlowLine):
+    database.execute("UPDATE month_lines SET section = ?, label = ?, amount = ? WHERE id = ?",
+                     (*line, line_id))
+    return back_to("#cash-flow")
+
+
+@router.post("/cash-flow/{line_id}/delete")
+def delete_line(database: Database, line_id: int):
+    database.execute("DELETE FROM month_lines WHERE id = ?", (line_id,))
+    return back_to("#cash-flow")
+
+
+@router.post("/accounts/{account_id}/monthly")
+def edit_monthly(database: Database, account: ExistingAccount,
+                 amount: Annotated[str, Form()] = ""):
+    database.execute("UPDATE accounts SET monthly = ? WHERE id = ?",
+                     (monthly_amount(amount), account["id"]))
+    return back_to("#cash-flow")
+
+
+@router.post("/examples/delete")
+def delete_examples(database: Database):
+    database.execute("DELETE FROM entries WHERE example")
+    return back_to("")
+
+
+@router.get("/todo")
+def show_tasks(request: Request, database: Database):
+    left, done = portfolio.to_do(database, portfolio.accounts(database))
+    return page(request, "todo", "todo", left=left, done=done)
+
+
+@router.post("/todo")
+def add_task(database: Database, label: Annotated[str, Form()] = "",
+             due: Annotated[str, Form()] = ""):
+    if not label.strip():
+        raise HTTPException(400, "Write what there is to do.")
+    database.execute("INSERT INTO tasks (label, due) VALUES (?, ?)", (label.strip(), any_day(due)))
+    return back_to("/todo")
+
+
+@router.post("/todo/{task_id}/done")
+def finish_task(database: Database, task_id: int):
+    """Done, or to do again."""
+    database.execute("UPDATE tasks SET done_on = iif(done_on IS NULL, ?, NULL) WHERE id = ?",
+                     (date.today().isoformat(), task_id))
+    return back_to("/todo")
+
+
+@router.post("/todo/{task_id}/delete")
+def delete_task(database: Database, task_id: int):
+    database.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    return back_to("/todo")
+
+
+@router.post("/accounts/{account_id}/step/done")
+def finish_step(database: Database, account: ExistingAccount,
+                step: Annotated[str, Form()] = ""):
+    """The account waits for its next step, and the finished one stays in the list."""
+    if step and step == account["next_step"]:  # another page may have changed it
+        database.execute(
+            "INSERT INTO tasks (label, due, done_on, account_id) VALUES (?, ?, ?, ?)",
+            (account["next_step"], account["next_date"], date.today().isoformat(), account["id"]))
+        database.execute("UPDATE accounts SET next_step = '', next_date = NULL WHERE id = ?",
+                         (account["id"],))
+    return back_to("/todo")
+
+
+@router.get("/accounts")
+def show_accounts(request: Request, database: Database):
+    found = sorted(portfolio.accounts(database), key=lambda account: -(account["value"] or 0))
+    return page(request, "accounts", "accounts", totals=portfolio.totals(found), found=found,
+                examples=portfolio.has_examples(database))
+
+
+@router.get("/accounts/new")
+def new_account(request: Request):
+    return page(request, "new", "accounts", account={"category": "p2p", "status": "testing"})
+
+
+@router.post("/accounts")
+def add_account(database: Database, values: AccountForm):
+    names = ", ".join(values)
+    marks = ", ".join(f":{name}" for name in values)
+    try:
+        added = database.execute(f"INSERT INTO accounts ({names}) VALUES ({marks})", values)
+    except sqlite3.IntegrityError:
+        raise HTTPException(400, "Another account already has this name.") from None
+    return back_to(f"/accounts/{added.lastrowid}")
+
+
+@router.get("/accounts/{account_id}")
+def show_account(request: Request, database: Database, account: ExistingAccount):
+    points = portfolio.history(database, account["id"])
+    entries = database.execute(
+        "SELECT * FROM entries WHERE account_id = ? ORDER BY day DESC", (account["id"],)).fetchall()
+    return page(request, "account", "accounts", account=account, chart=line_chart(points),
+                entries=entries, yearly=portfolio.yearly_return(database, account["id"]),
+                examples=any(entry["example"] for entry in entries))
+
+
+@router.post("/accounts/{account_id}")
+def edit_account(database: Database, account: ExistingAccount, values: AccountForm):
+    changes = ", ".join(f"{name} = :{name}" for name in values)
+    try:
+        database.execute(f"UPDATE accounts SET {changes} WHERE id = :id",
+                         values | {"id": account["id"]})
+    except sqlite3.IntegrityError:
+        raise HTTPException(400, "Another account already has this name.") from None
+    return back_to(f"/accounts/{account['id']}")
+
+
+@router.post("/accounts/{account_id}/delete")
+def delete_account(database: Database, account: ExistingAccount):
+    database.execute("DELETE FROM accounts WHERE id = ?", (account["id"],))
+    return back_to("/accounts")
+
+
+@router.post("/accounts/{account_id}/entries/delete")
+def delete_entry(database: Database, account: ExistingAccount, day: Annotated[str, Form()]):
+    database.execute("DELETE FROM entries WHERE account_id = ? AND day = ?", (account["id"], day))
+    return back_to(f"/accounts/{account['id']}")
+
+
+@router.get("/update")
+def show_update(request: Request, database: Database):
+    found = [account for account in portfolio.accounts(database)
+             if account["status"] != "idea" or account["value"] is not None]
+    return page(request, "update", "update", groups=[
+        (title, detail, [account for account in found if account["category"] in categories])
+        for title, detail, categories in portfolio.SOURCES])
+
+
+def save_values(database: Database, found: list[dict], form: FormData) -> None:
+    """Save the accounts that were filled in; the others keep their last value."""
+    day = past_day(str(form.get("day", "")))
+    for account in found:
+        value, added = (
+            number(str(form.get(f"{name}_{account['id']}", "")), account["name"])
+            for name in ("value", "added"))
+        if value is not None:
+            portfolio.save_entry(database, account["id"], day, value, added)
+        elif added is not None:
+            raise HTTPException(
+                400, f"{account['name']}: also give its new value. Go back to fix it.")
+    portfolio.drop_examples(database)
+
+
+@router.post("/update")
+def update(database: Database, form: ValuesForm):
+    save_values(database, portfolio.accounts(database), form)
+    return back_to("")
+
+
+@router.post("/accounts/{account_id}/entries")
+def add_entry(database: Database, account: ExistingAccount, form: ValuesForm):
+    save_values(database, [account], form)
+    return back_to(f"/accounts/{account['id']}")
+
+
+SETTINGS_MESSAGES = {
+    "keys": "Keys accepted. You can now connect a bank.",
+    "bank": "Bank connected. Its accounts appear below.",
+    "forgotten": "The connections and the token are deleted.",
+    "stopped": "The connection was stopped before the end. Nothing was changed.",
+    "failed": "Powens had a problem and the bank is not connected. Try again later.",
+    "state": "This answer does not match the last request. Start the connection again.",
+}
+
+
+def settings_page(request: Request, message: str = "", error: str = "", **context):
+    saved = powens.saved()
+    banks = []
+    if saved:
+        try:
+            banks = powens.connections()
+        except powens.PowensError as problem:
+            error = error or str(problem)
+    return page(request, "settings", "settings", message=message, error=error, saved=saved,
+                banks=banks, callback=str(request.url_for("powens_callback")), **context)
+
+
+@router.get("/settings")
+def settings(request: Request, message: str = ""):
+    return settings_page(request, SETTINGS_MESSAGES.get(message, ""))
+
+
+@router.post("/settings/powens")
+def save_powens_keys(request: Request, domain: Annotated[str, Form()] = "",
+                     client_id: Annotated[str, Form()] = "",
+                     client_secret: Annotated[str, Form()] = ""):
+    try:
+        powens.save_keys(domain, client_id, client_secret)
+    except powens.PowensError as problem:
+        return settings_page(request, error=str(problem), domain=domain, client_id=client_id)
+    return back_to("/settings?message=keys")
+
+
+@router.post("/settings/powens/connect")
+def connect_bank(request: Request, connection: Annotated[int | None, Form()] = None):
+    if not powens.saved():
+        return back_to("/settings")
+    state = secrets.token_urlsafe(16)
+    try:
+        address = powens.webview(str(request.url_for("powens_callback")), state, connection)
+    except powens.PowensError as problem:
+        return settings_page(request, error=str(problem))
+    answer = RedirectResponse(address, status_code=303)
+    answer.set_cookie("powens_state", state, max_age=3600, httponly=True, samesite="lax",
+                      path=router.prefix)
+    return answer
+
+
+@router.get("/powens")
+def powens_callback(request: Request, state: str = "", error: str = ""):
+    """Powens sends the browser back here once the bank is connected."""
+    expected = request.cookies.get("powens_state", "")
+    known = bool(expected) and secrets.compare_digest(state.encode(), expected.encode())
+    message = ("state" if not known else "bank" if not error
+               else "stopped" if error in ("access_denied", "tos_declined") else "failed")
+    answer = back_to(f"/settings?message={message}")
+    answer.delete_cookie("powens_state", path=router.prefix)
+    return answer
+
+
+@router.post("/settings/powens/forget")
+def forget_powens(request: Request):
+    try:
+        powens.forget()
+    except powens.PowensError as problem:
+        return settings_page(request, error=str(problem))
+    return back_to("/settings?message=forgotten")

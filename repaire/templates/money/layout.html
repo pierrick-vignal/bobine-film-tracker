@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "money/parts.html" as parts with context %}
+{% block theme %}money{% endblock %}
+{% block icon %}money{% endblock %}
+{% block body %}
+<header class="bar">
+  <a class="brand" href="{{ money_path }}"><img src="/static/money.svg" alt="">{{ money_name }}</a>
+  <nav>
+    {% for key, label in [("home", "Home"), ("accounts", "Accounts"), ("update", "Update"), ("todo", "To do")] %}
+    <a href="{{ money_path }}{{ "/" ~ key if key != "home" }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  {% with app_path = money_path %}{% include "settings_link.html" %}{% endwith %}
+  {% include "home_link.html" %}
+</header>
+<div class="page"><main>{% block main %}{% endblock %}</main></div>
+{% endblock %}

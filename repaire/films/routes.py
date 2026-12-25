@@ -3,6 +3,7 @@
 import random
 import sqlite3
 import zipfile
+import zlib
 from calendar import Calendar
 from datetime import date, timedelta
 from pathlib import Path
@@ -12,13 +13,12 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, 
 from fastapi.responses import RedirectResponse
 
 from .. import config
-from ..database import copy_outside, get_database
+from ..database import Database, copy_outside
 from ..web import templates
 from . import availability, enrichment, filters, library, recommendations, stats, tmdb, trakt_import
 
 router = APIRouter(prefix=config.FILMS_PATH)
 templates.env.globals["kind_name"] = lambda title: filters.KIND_NAMES[filters.kind_of(title)]
-Database = Annotated[sqlite3.Connection, Depends(get_database)]
 
 
 def read_filters(request: Request) -> filters.Filters:
@@ -97,7 +97,7 @@ def show_watchlist(request: Request, database: Database, criteria: SearchFilters
 def surprise(database: Database, criteria: SearchFilters):
     """A random title of the watchlist, among those available on streaming."""
     criteria.page = 1
-    rows, _ = library.search_library(database, criteria, planned=True)
+    rows, _ = library.search_library(database, criteria, planned=True, page_size=-1)
     random.shuffle(rows)
     try:
         for first in range(0, len(rows), 20):
@@ -169,6 +169,8 @@ def find_or_fetch(database: Database, media_type: str, tmdb_id: int) -> int:
     try:
         fields, episodes, related = tmdb.details(media_type, tmdb_id)
     except tmdb.TmdbError as problem:
+        if row:  # already in the library: its details can wait
+            return row["id"]
         raise HTTPException(502, str(problem)) from None
     title_id = library.save_title(database, fields)
     library.save_details(database, title_id, fields, episodes, related)
@@ -258,6 +260,8 @@ def save_key(request: Request, key: Annotated[str, Form()]):
     try:
         if not key:
             raise tmdb.TmdbError("Paste your TMDB key before saving.")
+        if not key.isascii():
+            raise tmdb.TmdbError("TMDB refuses this key. Copy it again in full.")
         tmdb.request("/configuration", key=key)
     except tmdb.TmdbError as problem:
         return settings_page(request, error=str(problem))
@@ -273,8 +277,12 @@ def save_backup_folder(request: Request, folder: Annotated[str, Form()] = ""):
         return settings_page(
             request, backup_folder=folder,
             error="This folder does not exist. Copy its full address from the file explorer.")
+    try:
+        copy_outside(folder)
+    except (OSError, sqlite3.Error):
+        return settings_page(request, backup_folder=folder,
+                             error="Nothing can be written in this folder. Choose another one.")
     config.save_setting("backup_folder", folder)
-    copy_outside()
     return back_to("/settings" + ("?message=backup" if folder else ""))
 
 
@@ -282,7 +290,8 @@ def save_backup_folder(request: Request, folder: Annotated[str, Form()] = ""):
 def import_trakt(request: Request, database: Database, export: UploadFile):
     try:
         trakt_import.import_export(database, trakt_import.read_export(export.file))
-    except (zipfile.BadZipFile, KeyError, ValueError, TypeError):
+    except (zipfile.BadZipFile, zlib.error, RuntimeError, KeyError, ValueError, TypeError,
+            AttributeError, sqlite3.Error):
         database.rollback()
         return settings_page(
             request, error="This file is not a Trakt export. Choose the .zip that Trakt gave you.")

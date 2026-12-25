@@ -1,0 +1,34 @@
+{% extends "money/layout.html" %}
+{% block title %}{{ account.name }} – {{ money_name }}{% endblock %}
+{% block main %}
+<div class="page-head"><h1>{{ parts.logo(account.name, account.category) }}{{ account.name }}</h1>{% if account.link %}<a class="button" href="{{ account.link }}" target="_blank" rel="noreferrer">Open the website</a>{% endif %}</div>
+<p class="facts">{{ parts.status(account) }}<span>{{ categories[account.category] }}</span>{% if account.rate is not none %}<span>{{ "%.1f"|format(account.rate) }}% a year expected</span>{% endif %}{% if account.target %}<span>Target: {{ account.target }}</span>{% endif %}</p>
+{% if account.next_step %}<p class="next"><strong>Next step</strong> {{ account.next_step }}{% if account.next_date %}, before {{ account.next_date|short_date }}{% endif %}</p>{% endif %}
+{% if account.notes %}<p class="overview notes">{{ account.notes }}</p>{% endif %}
+{% if entries %}
+<dl class="tiles block">
+  {{ parts.tile(account.value|euros, "value", "on %s"|format(account.updated_on|short_date)) }}
+  {{ parts.tile(account.put_in|euros, "invested", "first value included") }}
+  {{ parts.yearly(yearly, entries[-1].day) }}
+  {{ parts.tile(account.gain|euros(True), "gained", "since %s"|format(entries[-1].day|short_date)) }}
+</dl>
+{% endif %}
+{{ parts.examples_notice() }}
+{% if chart %}<section class="block">{{ parts.line(chart, account.name) }}</section>{% endif %}
+
+<section class="block">
+  <h2>New value</h2>
+  <form method="post" action="{{ parts.link(account.id) }}/entries" class="fields" data-full>{{ parts.entry_fields(account) }}<button>Save the value</button></form>
+  {% if entries %}
+  <table class="entries">
+    <thead><tr><th>Date</th><th>Value</th><th>Added or taken out</th><th></th></tr></thead>
+    <tbody>{% for entry in entries %}<tr><th scope="row">{{ entry.day|short_date }}{% if entry.example %} <span class="soft">example</span>{% endif %}</th><td>{{ entry.value|euros }}</td><td>{% if loop.last %}–{% else %}{{ entry.added|euros(True) }}{% endif %}</td><td><form method="post" action="{{ parts.link(account.id) }}/entries/delete" data-confirm="Delete the value of {{ entry.day|short_date }}{% if entry.added and not loop.last %} and the {{ entry.added|euros(True) }} written that day{% endif %}?" data-full><input type="hidden" name="day" value="{{ entry.day }}"><button class="quiet" aria-label="Delete the value of {{ entry.day|short_date }}">Delete</button></form></td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+</section>
+
+<details class="block edit" id="edit"><summary>Edit the account</summary>
+  <form method="post" action="{{ parts.link(account.id) }}" class="fields" data-full>{{ parts.details(account) }}<button>Save the changes</button></form>
+  <form method="post" action="{{ parts.link(account.id) }}/delete" data-confirm="Delete {{ account.name }} and its whole history?" data-full><button class="quiet">Delete this account and its history</button></form>
+</details>
+{% endblock %}

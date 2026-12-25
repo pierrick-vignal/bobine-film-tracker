@@ -1,5 +1,7 @@
 """Templates and their formatting helpers."""
 
+import re
+import unicodedata
 from datetime import date, datetime
 
 from fastapi.templating import Jinja2Templates
@@ -9,7 +11,11 @@ from . import config
 
 def to_day(value: str) -> date:
     if "T" in value:  # stored in UTC, shown in local time
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone().date()
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        try:
+            return moment.astimezone().date()
+        except OSError:  # Windows has no local time before 1970
+            return moment.date()
     return date.fromisoformat(value)
 
 
@@ -32,18 +38,38 @@ def duration(minutes: int | None) -> str:
     return f"{hours}h {rest:02d}m" if hours else f"{rest} min"
 
 
+def euros(value: float | None, signed: bool = False) -> str:
+    if value is None:
+        return "–"
+    amount = round(value)
+    sign = "−" if amount < 0 else "+" if signed and amount else ""
+    return f"{sign}€{abs(amount):,}"
+
+
 def image(path: str | None, size: str = "w342") -> str:
     if path and path.startswith("data:"):  # posters drawn by scripts/demo.py
         return path
     return f"https://image.tmdb.org/t/p/{size}{path}" if path else ""
 
 
+def logo(name: str) -> str | None:
+    """Address of the logo of a platform, when data/logos holds one named after it.
+
+    "Northbank · Savings" uses northbank.png. Logos belong to their owners, so none is published.
+    """
+    plain = unicodedata.normalize("NFKD", name.split(" · ")[0]).encode("ascii", "ignore").decode()
+    slug = re.sub("[^a-z0-9]+", "-", plain.lower()).strip("-")
+    path = config.data_dir() / "logos" / f"{slug}.png"
+    return f"{config.MONEY_PATH}/logos/{path.name}" if slug and path.is_file() else None
+
+
 templates = Jinja2Templates(directory=config.PACKAGE_DIR / "templates")
 templates.env.filters.update(
     short_date=short_date, to_day=to_day, countdown=countdown, duration=duration, image=image,
+    euros=euros, logo=logo,
     number=lambda value: f"{value or 0:,}", score=lambda value: f"{value:.1f}",
 )
 templates.env.globals.update(
     hub_name=config.HUB_NAME, films_name=config.FILMS_NAME, films_path=config.FILMS_PATH,
-    money_name=config.MONEY_NAME,
+    money_name=config.MONEY_NAME, money_path=config.MONEY_PATH,
 )

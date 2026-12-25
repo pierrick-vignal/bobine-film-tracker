@@ -142,7 +142,8 @@ def learn(database) -> dict:
     """Fit the model and rank unseen titles, only when the library has changed."""
     signature = tuple(database.execute(
         """SELECT (SELECT COUNT(*) || '-' || TOTAL(rating) || '-' || MAX(rated_at) FROM ratings),
-                  (SELECT COUNT(*) FROM watches), (SELECT COUNT(*) FROM watchlist),
+                  (SELECT COUNT(*) || '-' || TOTAL(title_id) || '-' || MAX(id) FROM watches),
+                  (SELECT COUNT(*) || '-' || TOTAL(title_id) FROM watchlist),
                   (SELECT COUNT(*) FROM related), (SELECT COUNT(*) FROM dismissed)"""
     ).fetchone())
     if cache["signature"] == signature:
@@ -231,6 +232,9 @@ def evaluate(database, folds: int = 10) -> dict[str, float]:
 
 
 if __name__ == "__main__":
+    db.initialise()
     with closing(db.connect()) as connection:
+        if len(load(connection)[0]) < MINIMUM_RATINGS:
+            raise SystemExit(f"Rate at least {MINIMUM_RATINGS} titles first.")
         for name, value in evaluate(connection).items():
             print(f"{name}: {value:.2f}")

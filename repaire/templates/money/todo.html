@@ -1,0 +1,23 @@
+{% extends "money/layout.html" %}
+{% block title %}To do – {{ money_name }}{% endblock %}
+{% macro item(task) %}
+<li{% if task.done_on %} class="done"{% endif %}>
+  <form method="post" action="{{ "%s/todo/%d/done"|format(money_path, task.id) if task.id else "%s/accounts/%d/step/done"|format(money_path, task.account.id) }}">{% if not task.id %}<input type="hidden" name="step" value="{{ task.label }}">{% endif %}<button class="tick" aria-label="{{ "To do again" if task.done_on else "Done" }}: {{ task.label }}{% if task.account %}, {{ task.account.name }}{% endif %}"></button></form>
+  <strong>{{ task.label }}</strong>
+  <span>{% if task.account %}<a href="{{ parts.link(task.account.id) }}">{{ parts.logo(task.account.name, task.account.category) }}{{ task.account.name }}</a>{% endif %}</span>
+  <span class="soft">{% if task.done_on %}Done on {{ task.done_on|short_date }}{% elif task.due %}<span{% if task.due < today %} class="late"{% endif %}>{{ "Overdue since" if task.due < today else "Before" }} {{ task.due|short_date }}</span>{% endif %}</span>
+  {% if task.id %}<form method="post" action="{{ money_path }}/todo/{{ task.id }}/delete"><button class="quiet" aria-label="Delete: {{ task.label }}">Delete</button></form>
+  {% else %}<a class="soft" href="{{ money_path }}/accounts/{{ task.account.id }}#next_step" aria-label="Edit the next step of {{ task.account.name }}">Edit</a>{% endif %}
+</li>
+{% endmacro %}
+{% block main %}
+<h1>To do</h1>
+<form method="post" action="{{ money_path }}/todo" class="fields new-task">
+  <div class="wide"><label for="label">New task</label><input id="label" name="label" autocomplete="off" required></div>
+  <div><label for="due">Before (optional)</label><input id="due" name="due" type="date"></div>
+  <button>Add</button>
+</form>
+{% if left %}<ul class="tasks">{% for task in left %}{{ item(task) }}{% endfor %}</ul>
+{% else %}<p class="empty-chart">Nothing to do. The next step written on an account also appears here.</p>{% endif %}
+{% if done %}<details class="block edit" id="done"><summary>Done ({{ done|length }})</summary><ul class="tasks">{% for task in done %}{{ item(task) }}{% endfor %}</ul></details>{% endif %}
+{% endblock %}

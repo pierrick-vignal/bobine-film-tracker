@@ -1,0 +1,59 @@
+{% macro link(id) %}{{ money_path }}/accounts/{{ id }}{% endmacro %}
+
+{% macro tile(figure, label, detail="") %}<div><dt>{{ label }}</dt><dd class="figure">{{ figure }}</dd><dd>{{ detail }}</dd></div>{% endmacro %}
+
+{% macro yearly(rate, day) %}{{ tile("–" if rate is none else "%+.1f%%"|format(rate)|replace("-", "−"), "a year on average", "not enough history yet" if rate is none else "compounded, since %s"|format(day|short_date)) }}{% endmacro %}
+
+{% macro examples_notice() %}{% if examples %}<form class="examples" method="post" action="{{ money_path }}/examples/delete" data-confirm="Delete every example value? Your real values stay." data-full><p>The past values, the gains and the yearly return are <strong>invented examples</strong>. They disappear with your next real update.</p><button class="quiet">Delete them now</button></form>{% endif %}{% endmacro %}
+
+{% macro status(account) %}<span class="status status-{{ account.status }}">{{ statuses[account.status] }}</span>{% endmacro %}
+
+{% macro line(chart, label) %}
+<figure class="line-chart" data-points="{{ chart.points|tojson|forceescape }}">
+  <figcaption><span class="key key-value"></span>Value <span class="key key-put-in"></span>Money invested</figcaption>
+  <div class="plot" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="{{ chart.points|length - 1 }}" aria-valuenow="{{ chart.points|length - 1 }}" aria-valuetext="{{ chart.points[-1].value|euros }}, {{ chart.points[-1].day|short_date }}" aria-label="{{ label }}: {{ chart.points[0].value|euros }} on {{ chart.points[0].day|short_date }}, {{ chart.points[-1].value|euros }} on {{ chart.points[-1].day|short_date }}. Arrow keys read each date.">
+    {% for step in chart.steps %}<span class="step" style="top:{{ step.y }}%"><span>{{ step.amount|euros }}</span></span>{% endfor %}
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline class="put-in" points="{{ chart.put_in }}"/><polyline class="value" points="{{ chart.value }}"/></svg>
+    <span class="end-dot" style="left:100%;top:{{ chart.points[-1].y }}%"></span>
+    <span class="cursor" hidden></span>
+    <p class="tip" hidden><strong></strong><span></span><span></span></p>
+  </div>
+  <div class="dates" aria-hidden="true">{% for day in chart.days %}<span style="left:{{ day.x }}%">{{ day.label }}</span>{% endfor %}</div>
+</figure>
+{% endmacro %}
+
+{% macro logo(name, category) %}{% set file = name|logo %}{% if file %}<img class="logo" src="{{ file }}" alt="">{% else %}<span class="logo initial {{ category }}" aria-hidden="true">{{ name[0]|upper }}</span>{% endif %}{% endmacro %}
+
+{% macro map(groups, total) %}
+<div class="map">{% for group in groups %}
+  <section class="area {{ group.key }}" style="left:{{ group.x }}%;top:{{ group.y }}%;width:{{ group.w }}%;height:{{ group.h }}%;--part:{{ (group.value / total)|round(4) }}">
+    <h3 title="{{ group.label }} {{ group.value|euros }}">{% if group.w > 5 %}{{ group.label }} <span>{{ group.value|euros }}</span>{% endif %}</h3>
+    <div>{% for tile in group.tiles %}
+      <a class="cell" href="{{ link(tile.id) }}" style="left:{{ tile.x }}%;top:{{ tile.y }}%;width:{{ tile.w }}%;height:{{ tile.h }}%" title="{{ tile.name }}: {{ tile.value|euros }}, {{ "%.1f"|format(tile.value / total * 100) }}% of the total"><span class="cell-in">{{ logo(tile.name, tile.category) }}<span class="cell-text"><strong>{{ tile.name }}</strong><span class="amount">{{ tile.value|euros }}</span></span></span></a>{% endfor %}
+    </div>
+  </section>{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro entry_fields(account) %}
+<div><label for="value">Value, in €</label><input id="value" name="value_{{ account.id }}" inputmode="decimal" required></div>
+<div><label for="added">Added or taken out, in €</label><input id="added" name="added_{{ account.id }}" inputmode="decimal" placeholder="0"></div>
+<div><label for="day">Date</label><input id="day" name="day" type="date" value="{{ today }}" max="{{ today }}" required></div>
+{% endmacro %}
+
+{% macro plain(value) %}{% if value is not none and value is defined %}{{ (value|string).removesuffix(".0") }}{% endif %}{% endmacro %}
+
+{% macro details(account) %}
+<div class="wide"><label for="name">Platform, then the account when it holds several</label><input id="name" name="name" value="{{ account.name }}" placeholder="Northbank · Current account" required></div>
+<div><label for="category">Category</label><select id="category" name="category">{% for key, label in categories.items() %}<option value="{{ key }}"{% if account.category == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+<div><label for="status">Status</label><select id="status" name="status">{% for key, label in statuses.items() %}<option value="{{ key }}"{% if account.status == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+<div><label for="rate">Expected yearly rate, in %</label><input id="rate" name="rate" inputmode="decimal" value="{{ plain(account.rate) }}"></div>
+<div><label for="monthly">Paid in each month, in €</label><input id="monthly" name="monthly" inputmode="decimal" value="{{ plain(account.monthly) }}"></div>
+<div><label for="minimum">Smallest investment, in €</label><input id="minimum" name="minimum" inputmode="decimal" value="{{ plain(account.minimum) }}"></div>
+<div><label for="target">Target</label><input id="target" name="target" value="{{ account.target }}" placeholder="20% of the total"></div>
+<div class="wide"><label for="link">Link</label><input id="link" name="link" type="url" value="{{ account.link }}" placeholder="https://"></div>
+<div><label for="next_step">Next step</label><input id="next_step" name="next_step" value="{{ account.next_step }}"></div>
+<div><label for="next_date">Before</label><input id="next_date" name="next_date" type="date" value="{{ account.next_date or '' }}"></div>
+<div class="wide"><label for="notes">Notes</label><textarea id="notes" name="notes" rows="3">{{ account.notes }}</textarea></div>
+<label class="wide check"><input type="checkbox" name="automatic"{% if account.automatic %} checked{% endif %}>It invests on its own</label>
+{% endmacro %}

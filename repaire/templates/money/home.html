@@ -1,0 +1,46 @@
+{% extends "money/layout.html" %}
+{% block title %}{{ money_name }}{% endblock %}
+{% block main %}
+{% if not points %}
+<h1>No money tracked yet</h1>
+{% if totals.tracked %}
+<p class="intro">Give the value of your accounts. The split and the evolution draw themselves from there.</p>
+<a class="button" href="{{ money_path }}/update">Update the values</a>
+{% else %}
+<p class="intro">Add a first account, then give its value. The split and the evolution draw themselves from there.</p>
+<a class="button" href="{{ money_path }}/accounts/new">Add an account</a>
+{% endif %}
+{% else %}
+<section class="worth" aria-label="Net worth">
+  <div>
+    <h1>{{ totals.value|euros }}</h1>
+    <p class="soft">in {{ totals.accounts }} account{{ "s" if totals.accounts != 1 }}, last updated on {{ points[-1].day|short_date }}</p>
+    <a class="button" href="{{ money_path }}/update">Update the values</a>
+  </div>
+  <dl class="tiles">
+    {{ parts.yearly(yearly, points[0].day) }}
+    {{ parts.tile(totals.gain|euros(True), "gained", "since %s, money added left out"|format(points[0].day|short_date)) }}
+    {{ parts.tile(totals.income|euros, "expected over a year", "%.1f%% on average, before tax"|format(totals.rate)) }}
+    {{ parts.tile(totals.monthly|euros, "paid in each month", "planned on the accounts") }}
+  </dl>
+</section>
+{{ parts.examples_notice() }}
+
+{% if maps %}
+<section class="block switch" aria-labelledby="split">
+  <div class="section-head"><h2 id="split">Where it is</h2>
+  <div class="tabs" role="group" aria-label="Group by">{% for way in maps %}<button type="button" class="plain" data-screen="map-{{ way.key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ way.label }}</button>{% endfor %}</div></div>
+  {% for way in maps %}<article id="map-{{ way.key }}" class="by-{{ way.key }}"{% if not loop.first %} hidden{% endif %}>{{ parts.map(way.groups, totals.positive) }}{% if way.key == "when" %}<p class="left-out soft">Estimated from the kind of account: loans take months to be repaid, employee savings wait for a home purchase or retirement.</p>{% endif %}</article>{% endfor %}
+  {% if totals.overdrawn %}<p class="left-out soft">Overdrawn accounts ({{ totals.overdrawn|euros }}) are left out.</p>{% endif %}
+</section>
+{% endif %}
+
+<section class="block" aria-labelledby="evolution">
+  <div class="section-head"><h2 id="evolution">Evolution</h2></div>
+  {% if chart %}{{ parts.line(chart, "Net worth") }}
+  {% else %}<p class="empty-chart">The line starts with a second date. <a href="{{ money_path }}/update">Update the values</a> once a month to draw it.</p>{% endif %}
+</section>
+
+{% endif %}
+{% include "money/cash_flow.html" %}
+{% endblock %}
