@@ -4,8 +4,6 @@ import re
 import sqlite3
 from datetime import date, timedelta
 
-from .. import tasks
-
 # The keys of these lists are also the names of the colours in style.css.
 CATEGORIES = {
     "stocks": "Stocks",
@@ -212,12 +210,13 @@ def to_do(database: sqlite3.Connection, found: list[dict]) -> tuple[list[dict], 
     """What is left to do, the most urgent first, with the next step of each account. Then what
     is done, the latest first."""
     named = {account["id"]: account for account in found}
-    left, done = tasks.read(database, site=False)
-    for task in left + done:
-        task["account"] = named.get(task["account_id"])
+    tasks = [dict(row) | {"account": named.get(row["account_id"])}
+             for row in database.execute("SELECT * FROM tasks ORDER BY done_on DESC, id DESC")]
     steps = [{"id": None, "label": account["next_step"], "due": account["next_date"],
               "account": account} for account in found if account["next_step"]]
-    return sorted(left + steps, key=tasks.urgency), done
+    left = sorted([task for task in tasks if not task["done_on"]] + steps,
+                  key=lambda task: task["due"] or "9999")
+    return left, [task for task in tasks if task["done_on"]]
 
 
 def has_examples(database: sqlite3.Connection) -> bool:

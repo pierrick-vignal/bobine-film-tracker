@@ -10,7 +10,7 @@
 
 {% macro line(chart, label) %}
 <figure class="line-chart" data-points="{{ chart.points|tojson|forceescape }}">
-  <figcaption><span class="key key-value"></span>Value <span class="key key-put-in"></span>Money put in</figcaption>
+  <figcaption><span class="key key-value"></span>Value <span class="key key-put-in"></span>Money invested</figcaption>
   <div class="plot" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="{{ chart.points|length - 1 }}" aria-valuenow="{{ chart.points|length - 1 }}" aria-valuetext="{{ chart.points[-1].value|euros }}, {{ chart.points[-1].day|short_date }}" aria-label="{{ label }}: {{ chart.points[0].value|euros }} on {{ chart.points[0].day|short_date }}, {{ chart.points[-1].value|euros }} on {{ chart.points[-1].day|short_date }}. Arrow keys read each date.">
     {% for step in chart.steps %}<span class="step" style="top:{{ step.y }}%"><span>{{ step.amount|euros }}</span></span>{% endfor %}
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline class="put-in" points="{{ chart.put_in }}"/><polyline class="value" points="{{ chart.value }}"/></svg>

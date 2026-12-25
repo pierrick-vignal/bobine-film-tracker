@@ -8,7 +8,7 @@
 {% if entries %}
 <dl class="tiles block">
   {{ parts.tile(account.value|euros, "value", "on %s"|format(account.updated_on|short_date)) }}
-  {{ parts.tile(account.put_in|euros, "put in", "first value included") }}
+  {{ parts.tile(account.put_in|euros, "invested", "first value included") }}
   {{ parts.yearly(yearly, entries[-1].day) }}
   {{ parts.tile(account.gain|euros(True), "gained", "since %s"|format(entries[-1].day|short_date)) }}
 </dl>

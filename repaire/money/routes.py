@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.datastructures import FormData
 
-from .. import config, tasks
+from .. import config
 from ..database import Database
 from ..web import templates
 from . import portfolio, powens
@@ -59,6 +59,13 @@ def past_day(text: str) -> date:
     return day
 
 
+def any_day(text: str) -> str | None:
+    try:
+        return date.fromisoformat(text).isoformat() if text else None
+    except ValueError:
+        raise HTTPException(400, "This date is not valid.") from None
+
+
 def monthly_amount(text: str) -> float | None:
     amount = number(text, "Paid in each month")
     if amount is not None and amount < 0:
@@ -81,7 +88,7 @@ async def account_form(request: Request) -> dict:
     if rate is not None and not -100 <= rate <= 100:
         raise HTTPException(400, "The yearly rate must be a percentage, such as 11.5.")
     return text | {
-        "next_date": tasks.any_day(text["next_date"]), "rate": rate,
+        "next_date": any_day(text["next_date"]), "rate": rate,
         "automatic": "automatic" in form,
         "monthly": monthly_amount(str(form.get("monthly", ""))),
         "minimum": number(str(form.get("minimum", "")), "Smallest investment"),
@@ -179,7 +186,23 @@ def show_tasks(request: Request, database: Database):
 @router.post("/todo")
 def add_task(database: Database, label: Annotated[str, Form()] = "",
              due: Annotated[str, Form()] = ""):
-    tasks.add(database, label, due, site=False)
+    if not label.strip():
+        raise HTTPException(400, "Write what there is to do.")
+    database.execute("INSERT INTO tasks (label, due) VALUES (?, ?)", (label.strip(), any_day(due)))
+    return back_to("/todo")
+
+
+@router.post("/todo/{task_id}/done")
+def finish_task(database: Database, task_id: int):
+    """Done, or to do again."""
+    database.execute("UPDATE tasks SET done_on = iif(done_on IS NULL, ?, NULL) WHERE id = ?",
+                     (date.today().isoformat(), task_id))
+    return back_to("/todo")
+
+
+@router.post("/todo/{task_id}/delete")
+def delete_task(database: Database, task_id: int):
+    database.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
     return back_to("/todo")
 
 

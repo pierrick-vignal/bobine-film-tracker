@@ -37,7 +37,7 @@ button, select, summary { cursor: pointer; }
 .hub { display: flex; flex-direction: column; }
 .hub-bar { display: flex; justify-content: space-between; align-items: center; padding: 1.25rem 2rem; }
 .hub-bar h1 { font-size: 1.5rem; }
-.doors { flex: 1; display: grid; grid-template-columns: 1.6fr 1fr; grid-template-rows: 1fr auto; gap: 1rem; padding: 0 2rem 2rem; }
+.doors { flex: 1; display: grid; grid-template-columns: 1.6fr 1fr; gap: 1rem; padding: 0 2rem 2rem; }
 .door { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; min-height: 20rem; padding: 2.5rem; border-radius: var(--corner-large); border: var(--line-weight) solid var(--line); text-decoration: none; background: var(--raised); }
 .door h2 { font-size: clamp(3rem, 8vw, 7rem); }
 .door p { font-size: 1.2rem; margin-top: .75rem; }
@@ -45,10 +45,6 @@ button, select, summary { cursor: pointer; }
 .door img { width: clamp(6rem, 14vw, 12rem); margin: 0 0 auto -1.25rem; }
 .door-films { background: #2b2107; }
 .door-money { background: #0f2a1f; }
-.door-todo { grid-column: 1 / -1; flex-flow: row wrap; justify-content: start; align-items: baseline; gap: .5rem 2rem; min-height: 0; padding: 1.5rem 2.5rem; }
-.door-todo h2 { font-size: 1.5rem; }
-.door-todo ul { flex: 1 1 20rem; margin: 0; padding: 0; list-style: none; }
-.door-todo p { margin: 0; }
 a.door:hover { outline: 3px solid var(--accent); }
 
 /* Header */
@@ -317,7 +313,7 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 @media (min-width: 45.01rem) { :root:has(.money) { font-size: 74.4%; } }
 /* Titles are marked with the door of the safe instead of the bowl of the B. */
 .money main :is(h1, .section-head h2)::before { border-radius: .16em; width: .82em; }
-.money .bar nav + .icon, .brand + .icon { margin-left: auto; }
+.money .bar nav + .icon { margin-left: auto; }
 .banks { max-width: 50rem; margin-top: 2rem; }
 .banks li { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-top: 1px solid var(--hair); font-variant-numeric: tabular-nums; }
 .banks ul { margin: .5rem 0 1.5rem; padding: 0; list-style: none; }
@@ -430,7 +426,6 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .fields.new-task .wide { grid-column: auto; }
 .tasks { margin: 2rem 0 0; padding: 0; list-style: none; }
 .tasks li { display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) 13rem 5rem; align-items: center; gap: .25rem 1.25rem; min-height: 3.6rem; border-top: 1px solid var(--hair); }
-@media (min-width: 45.01rem) { .tasks.site li { grid-template-columns: auto minmax(0, 1fr) 0 13rem 5rem; } }
 .tasks a:has(.logo) { display: flex; align-items: center; gap: .7rem; }
 .tasks li > :last-child { justify-self: end; }
 .tasks .done strong { color: var(--soft); font-weight: 400; text-decoration: line-through; }
@@ -515,7 +510,7 @@ input[type=date] { color-scheme: dark; }
   :is(.accounts, .entries) :is(th, td) { padding-inline: .3rem; }
   .entries thead th { white-space: normal; vertical-align: bottom; }
   :root { font-size: 100%; }
-  .doors { grid-template-columns: 1fr; grid-template-rows: none; padding: 0 1rem 1rem; }
+  .doors { grid-template-columns: 1fr; padding: 0 1rem 1rem; }
   .find { order: 2; flex: 1 1 100%; max-width: none; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 1.5rem 1rem; }
   .sheet { grid-template-columns: minmax(0, 1fr); padding-top: 1rem; }

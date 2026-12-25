@@ -105,7 +105,6 @@ TASKS = [
     ("Compare the fees of the two brokers", (TODAY + timedelta(days=12)).isoformat()),
     ("Set the emergency savings aside", None),
 ]
-SITE_TASKS = [("Import the balances of the banks",), ("Choose a colour for the calendar",)]
 
 
 def drawing(title: str, kind: str, chance: random.Random, wide: bool = False) -> str:
@@ -276,7 +275,6 @@ def fill_accounts(connection, chance: random.Random) -> None:
     connection.executemany(
         "INSERT INTO month_lines (section, label, amount) VALUES (?, ?, ?)", MONTH)
     connection.executemany("INSERT INTO tasks (label, due) VALUES (?, ?)", TASKS)
-    connection.executemany("INSERT INTO tasks (label, site) VALUES (?, 1)", SITE_TASKS)
 
 
 def main() -> None:

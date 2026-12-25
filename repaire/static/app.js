@@ -264,7 +264,7 @@ function readChart(plot, index) {
   const [value, day, putIn] = tip.children;
   value.textContent = money.format(point.value);
   day.textContent = new Date(`${point.day}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  putIn.textContent = `${money.format(point.put_in)} put in`;
+  putIn.textContent = `${money.format(point.put_in)} invested`;
   plot.setAttribute("aria-valuenow", plot.dataset.index);
   plot.setAttribute("aria-valuetext", [...tip.children].map((part) => part.textContent).join(", "));
   tip.style.left = `${point.x}%`;
