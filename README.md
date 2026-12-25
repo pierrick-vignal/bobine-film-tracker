@@ -20,7 +20,7 @@ uv sync
 uv run python scripts/demo.py     # http://127.0.0.1:8485/bobine
 ```
 
-Its titles and posters are invented. `scripts/demo.py --tmdb` draws real ones instead, as in the
+Its titles, posters and accounts are invented. `scripts/demo.py --tmdb` draws real ones instead, as in the
 screenshots, and needs a TMDB key.
 
 With a real library:
@@ -98,6 +98,24 @@ from the answer.
 
 `uv run python -m repaire.films.recommendations` runs the same measure on the local library.
 
+## Coffre: savings and investments
+
+The hub also hosts Coffre (`/coffre`), which replaces the Notion table where I followed my accounts.
+It is a first version:
+
+- Net worth, gains, compounded yearly return, expected yearly income, and their evolution next to
+  the money invested
+- A map of the accounts, sized by amount and grouped by type, availability, yield or plan
+- Cash flow of a typical month: what comes in, what is spent, what is invested and what is left.
+  Each amount is changed by clicking it on the drawing
+- A to-do list, with the next step of each account
+- One form to update every account at once. Deposits are typed apart, so they never count as gains
+
+Values are typed by hand for now. The settings can already connect banks through
+[Powens](https://www.powens.com) and show their balances, but these do not update the accounts yet.
+The connection has only been tested against fake answers. The client secret is never saved, and the
+access token stays in `data/settings.json`.
+
 ## Tests
 
 ```bash
@@ -112,7 +130,7 @@ Linux and Windows. The browser script has no automated test.
 
 - A series that has been started counts as seen: there is no per-episode tracking.
 - All the lists of a Trakt export are merged into a single watchlist.
-- The TMDB key and the library are stored unencrypted in `data/`, which is not versioned.
+- The TMDB key, the library and the account values are stored unencrypted in `data/`, which is not versioned.
 - An authentication layer would be needed before putting it online.
 
 ## Layout
@@ -120,15 +138,15 @@ Linux and Windows. The browser script has no automated test.
 ```
 repaire/            hub page, settings, database and backups
 repaire/films/      Bobine: import, TMDB client, filters, statistics, recommendations
+repaire/money/      Coffre: accounts, values over time, charts
 repaire/templates/  Jinja pages
 repaire/static/     style, script, icons, font
-scripts/demo.py     demo library
+scripts/demo.py     demo library and accounts
 tests/              pytest
 launch.pyw          starts the server and opens the browser
 ```
 
-`repaire` ("den" in French) is the hub that hosts the app. A second one, for savings and investments,
-is planned but not started.
+`repaire` ("den" in French) is the hub that hosts both apps, and `coffre` means "safe".
 
 ## License
 

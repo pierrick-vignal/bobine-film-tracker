@@ -15,6 +15,7 @@ import uvicorn
 
 from repaire import config
 from repaire.main import app
+from repaire.web import templates
 
 ADDRESS = f"http://{config.HOST}:{config.PORT}"
 
@@ -44,6 +45,10 @@ if __name__ == "__main__":
         logging.basicConfig(stream=log, level=logging.WARNING)
         if "--no-browser" not in sys.argv:
             threading.Thread(target=open_when_ready, daemon=True).start()
+        # Keep the pages that go with the running code, even when an update changes the files.
+        templates.env.auto_reload = False
+        for name in templates.env.list_templates():
+            templates.env.get_template(name)
         server = uvicorn.Server(uvicorn.Config(
             app, host=config.HOST, port=config.PORT, log_config=None,
             timeout_graceful_shutdown=2))

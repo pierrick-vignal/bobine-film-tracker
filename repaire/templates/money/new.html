@@ -1,0 +1,6 @@
+{% extends "money/layout.html" %}
+{% block title %}New account – {{ money_name }}{% endblock %}
+{% block main %}
+<h1>New account</h1>
+<form method="post" action="{{ money_path }}/accounts" class="fields" data-full>{{ parts.details(account) }}<button>Add the account</button></form>
+{% endblock %}

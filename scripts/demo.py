@@ -1,6 +1,6 @@
-"""Run Bobine on an invented library: no TMDB key, no Trakt account, no network.
+"""Run Bobine and Coffre on invented data: no TMDB key, no Trakt account, no network.
 
-Titles, people, ratings and posters are all made up. The library lives in a
+Titles, people, ratings, posters and accounts are all made up. The data lives in a
 temporary folder, so a real one is never touched.
 
     uv run python scripts/demo.py
@@ -28,6 +28,7 @@ from repaire import config, database  # noqa: E402
 from repaire.films import library, tmdb  # noqa: E402
 from repaire.films.filters import GENRES, Filters  # noqa: E402
 from repaire.main import app  # noqa: E402
+from repaire.money import portfolio  # noqa: E402
 
 PORT = 8485
 TODAY = date.today()
@@ -75,6 +76,35 @@ REAL_TITLES = {  # search: number of titles drawn from its first results
     "type=anime&sort=votes": 30, "type=documentary&sort=votes": 5,
 }
 OVERVIEW = "An invented title from the demo library. {} is nowhere to be found in cinemas."
+
+# name, category, status, yearly rate, first value, paid in each month, next step, days left
+# Invented platforms, never real ones: this file is public.
+ACCOUNTS = [
+    ("Tradewell · World fund", "stocks", "core", 7, 3200, 250, "", None),
+    ("Tradewell · Emerging markets", "stocks", "core", 7, 600, 60, "", None),
+    ("Amber Loans", "p2p", "core", 11.5, 900, 50, "", None),
+    ("Baltic Credit", "p2p", "core", 12, 700, 50, "", None),
+    ("Northlend", "p2p", "core", 10.5, 500, 40, "", None),
+    ("Harbour Notes", "p2p", "testing", 13, 100, 0, "Try a withdrawal", 25),
+    ("Old Town Lending", "p2p", "leaving", 8.5, 1400, -45, "Take the money out", 210),
+    ("Northbank · Savings", "savings", "core", 2.4, 3000, 40, "", None),
+    ("Northbank · Current account", "cash", "core", 0, 1800, 0, "", None),
+    ("Workplace Savings", "retirement", "core", 4.5, 1500, 80, "", None),
+    ("Brick by Brick", "property", "leaving", 9, 800, 0, "Wait for the last repayment", 95),
+    ("Solar shares", "property", "idea", None, None, None, "Read the terms", None),
+]
+MONTH = [
+    ("Income", "Salary", 2100), ("Income", "Private lessons", 180),
+    ("Home", "Rent", 620), ("Home", "Electricity", 55), ("Home", "Insurance", 14),
+    ("Daily life", "Groceries", 260), ("Daily life", "Going out", 150),
+    ("Transport", "Train pass", 42), ("Transport", "Bike repairs", 15),
+    ("Subscriptions", "Phone", 12), ("Subscriptions", "Music", 11),
+]
+
+TASKS = [
+    ("Compare the fees of the two brokers", (TODAY + timedelta(days=12)).isoformat()),
+    ("Set the emergency savings aside", None),
+]
 
 
 def drawing(title: str, kind: str, chance: random.Random, wide: bool = False) -> str:
@@ -225,6 +255,28 @@ def replace_tmdb(titles: list[dict]) -> None:
     tmdb.trending = lambda: [dict(title) for title in popular[:24]]
 
 
+def fill_accounts(connection, chance: random.Random) -> None:
+    """Two years of monthly values, with livelier swings for the stocks."""
+    months = 24
+    for name, category, status, rate, value, monthly, step, days in ACCOUNTS:
+        account_id = connection.execute(
+            """INSERT INTO accounts (name, category, status, rate, monthly, automatic, next_step,
+                                     next_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (name, category, status, rate, max(monthly or 0, 0), status == "core", step,
+             (TODAY + timedelta(days=days)).isoformat() if days else None)).lastrowid
+        if value is None:
+            continue
+        for month in range(months + 1):
+            day = TODAY - timedelta(days=round((months - month) * 30.4))
+            if month:
+                swing = chance.gauss(0, 0.035) if category == "stocks" else 0
+                value = value * (1 + rate / 1200 + swing) + monthly
+            portfolio.save_entry(connection, account_id, day, round(value, 2), monthly)
+    connection.executemany(
+        "INSERT INTO month_lines (section, label, amount) VALUES (?, ?, ?)", MONTH)
+    connection.executemany("INSERT INTO tasks (label, due) VALUES (?, ?)", TASKS)
+
+
 def main() -> None:
     chance = random.Random(4)
     real = "--tmdb" in sys.argv
@@ -244,7 +296,8 @@ def main() -> None:
                 chance.shuffle(titles)
                 replace_tmdb(titles)
                 fill_with_invented_titles(connection, titles, chance)
-        print(f"Demo library: http://{config.HOST}:{PORT}{config.FILMS_PATH} (Ctrl+C to stop)")
+            fill_accounts(connection, chance)
+        print(f"Demo: http://{config.HOST}:{PORT} (Ctrl+C to stop)")
         uvicorn.run(app, host=config.HOST, port=PORT, log_level="warning")
 
 

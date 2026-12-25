@@ -1,10 +1,14 @@
 """SQLite connection, schema creation and rolling backups."""
 
+import logging
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends
 
 from .config import PACKAGE_DIR, data_dir, read_settings
 
@@ -26,12 +30,14 @@ def get_database() -> Iterator[sqlite3.Connection]:
         yield connection
 
 
+Database = Annotated[sqlite3.Connection, Depends(get_database)]
+
+
 def initialise() -> None:
-    folder = PACKAGE_DIR / "films"
     with closing(connect()) as connection, connection:
         connection.execute("PRAGMA journal_mode = WAL")
-        for name in ("schema.sql", "views.sql"):
-            connection.executescript((folder / name).read_text("utf-8"))
+        for name in ("films/schema.sql", "films/views.sql", "money/schema.sql"):
+            connection.executescript((PACKAGE_DIR / name).read_text("utf-8"))
 
 
 def copy_to(target: Path) -> None:
@@ -42,16 +48,41 @@ def copy_to(target: Path) -> None:
     temporary.replace(target)
 
 
-def copy_outside() -> None:
+def holdings(path: Path) -> list[int]:
+    """How many titles and accounts a database holds. A damaged one holds nothing."""
+    counts = []
+    for table in ("titles", "accounts"):
+        try:
+            with closing(sqlite3.connect(path)) as connection:
+                counts += connection.execute(f"SELECT count(*) FROM {table}").fetchone()
+        except sqlite3.DatabaseError:  # also an older copy, made before this table existed
+            counts.append(0)
+    return counts
+
+
+def copy_outside(folder: str) -> None:
     """Refresh the copy kept in the folder chosen in the settings, if any."""
-    folder = read_settings().get("backup_folder")
-    if folder and Path(folder).is_dir():
-        copy_to(Path(folder) / "repaire-backup.db")
+    if not folder or not Path(folder).is_dir():
+        return
+    target = Path(folder) / "repaire-backup.db"
+    # A database started again from nothing must not replace the copy that could restore it.
+    if target.exists() and any(old > new for old, new in zip(
+            holdings(target), holdings(data_dir() / "repaire.db"))):
+        target.replace(target.with_name(f"repaire-backup-{datetime.now():%Y-%m-%d-%H%M%S}.db"))
+    copy_to(target)
 
 
 def backup() -> None:
+    """Refresh every copy. A full disk or a locked file must not keep the app from starting."""
+    for copy in (lambda: copy_outside(read_settings().get("backup_folder") or ""), copy_daily):
+        try:
+            copy()
+        except (OSError, sqlite3.Error):
+            logging.exception("A backup failed")
+
+
+def copy_daily() -> None:
     """Keep one copy of the database per day, for the last few days of use."""
-    copy_outside()
     folder = data_dir() / "backups"
     folder.mkdir(exist_ok=True)
     target = folder / f"repaire-{date.today().isoformat()}.db"

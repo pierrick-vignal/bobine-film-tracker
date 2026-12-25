@@ -12,11 +12,11 @@
     <p>Films, series and anime</p>
     <p class="door-foot">{{ totals.movies|number }} films and {{ totals.shows|number }} series watched</p>
   </a>
-  <section class="door door-money">
+  <a class="door door-money" href="{{ money_path }}">
     <img src="/static/money.svg" alt="">
     <h2>{{ money_name }}</h2>
     <p>Savings and investments</p>
-    <p class="door-foot">Not built yet</p>
-  </section>
+    <p class="door-foot">{% if money.tracked %}{{ money.value|euros }} in {{ money.accounts }} account{{ "s" if money.accounts != 1 }}{% else %}No account yet{% endif %}</p>
+  </a>
 </main>
 {% endblock %}
