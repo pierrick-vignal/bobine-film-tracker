@@ -152,11 +152,20 @@ def cached(name: str, load: Callable[[], list[dict]]) -> list[dict]:
 
 def on_streaming(titles: list[dict]) -> list[bool]:
     """Tell which titles can be streamed in at least one country."""
-    offers = request_all([
-        (f"/{'movie' if title['media_type'] == 'movie' else 'tv'}/{title['tmdb_id']}"
-         "/watch/providers", {}) for title in titles])
-    return [any(country.get(way) for country in offer.get("results", {}).values()
-                for way in STREAMING) for offer in offers]
+
+    def streams(title: dict) -> bool:
+        kind = "movie" if title["media_type"] == "movie" else "tv"
+        try:
+            offer = request(f"/{kind}/{title['tmdb_id']}/watch/providers")
+        except TmdbError as error:
+            if error.status != 404:
+                raise
+            return False  # gone from TMDB: the other titles still count
+        return any(country.get(way) for country in offer.get("results", {}).values()
+                   for way in STREAMING)
+
+    with ThreadPoolExecutor(20) as pool:
+        return list(pool.map(streams, titles))
 
 
 def load_trending() -> list[dict]:
@@ -195,7 +204,6 @@ def details(media_type: str, tmdb_id: int) -> tuple[dict, list[dict], list[dict]
     item = request(path, append_to_response="recommendations,credits")
     fields = summary(item, media_type)
     fields["genres"] = ", ".join(genre["name"] for genre in item.get("genres", []))
-    fields["production_status"] = item.get("status")
     credits = item.get("credits", {})
     makers = item.get("created_by") or [
         person for person in credits.get("crew", []) if person.get("job") == "Director"]

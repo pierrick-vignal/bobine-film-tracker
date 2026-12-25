@@ -1,0 +1,37 @@
+{# Everything that can be clicked opens the same dialog, filled by app.js from these attributes. #}
+{% macro opens(item) %}{% if item.edit %} data-edit="{{ money_path }}{{ item.edit }}" data-section="{{ item.section }}" data-label="{{ item.label }}" data-amount="{{ parts.plain(item.value) }}"{% elif item.add %} data-edit="{{ money_path }}/cash-flow" data-section="{{ item.label }}"{% endif %}{% endmacro %}
+{% macro says(item) %}{% if item.edit %}Change {{ item.label }}, {{ item.value|euros }}{% else %}Add a line to {{ item.label }}, {{ item.value|euros }}{% endif %}{% endmacro %}
+{% macro node(item, side) %}{% set file = item.label|logo if side == "end" else none %}<g{% if item.edit or item.add %} role="button" tabindex="0" aria-label="{{ says(item) }}"{{ opens(item) }}{% endif %}>
+    <rect class="hit" x="{{ item.x - (0 if side == "end" else 190) }}" y="{{ ([item.y, item.middle - 13]|min)|round(1) }}" width="{{ 330 if side == "end" else 200 }}" height="{{ ([item.h, 26]|max)|round(1) }}"/>
+    <rect class="{{ item.kind }}" x="{{ item.x }}" y="{{ item.y|round(1) }}" width="10" height="{{ item.h|round(1) }}" rx="2"/>{% if file %}<image href="{{ file }}" x="{{ item.x + 20 }}" y="{{ (item.middle - 11)|round(1) }}" width="22" height="22"/>{% endif %}
+    <text x="{{ item.x + (50 if file else 22) if side == "end" else item.x - 12 }}" y="{{ (item.middle + 5)|round(1) }}"{% if side != "end" %} text-anchor="end"{% endif %}{% if side == "middle" %} class="strong"{% endif %}>{{ item.label|truncate(30 if side == "end" else 18, true, "…", 0) }} <tspan>{{ item.value|euros }}</tspan></text></g>{% endmacro %}
+{% macro row(item, class="") %}<li{% if class %} class="{{ class }}"{% endif %}>{% if item.edit or item.add %}<button type="button" class="plain" aria-label="{{ says(item) }}"{{ opens(item) }}>{% endif %}{% if not class %}<span class="dot {{ item.kind }}"></span>{% endif %}{{ item.label }}<strong>{{ item.value|euros }}</strong>{% if item.edit or item.add %}</button>{% endif %}</li>{% endmacro %}
+<section class="block" id="cash-flow" aria-labelledby="flow-title">
+  <div class="section-head"><h2 id="flow-title">Cash flow</h2>
+  <div class="tabs"><button type="button" class="plain" data-edit="{{ money_path }}/cash-flow" data-section="{{ income }}">Add income</button><button type="button" class="plain" data-edit="{{ money_path }}/cash-flow" data-section="">Add an expense</button></div></div>
+  {% if flow %}
+  <p class="say"><em>{{ month.comes|euros }}</em> comes in. {{ month.spent|euros }} is spent, {{ month.put_aside|euros }} is invested, {% if month.left >= 0 %}<em>{{ month.left|euros }}</em> is left over.{% else %}<em>{{ (-month.left)|euros }}</em> is missing.{% endif %}</p>
+  <p class="soft">A typical month. Click an amount to change it, or a section to add a line to it.</p>
+  <div class="flow"><svg viewBox="-40 0 1400 {{ flow.height }}" role="group" aria-label="Cash flow of a typical month">
+    {% for band in flow.bands %}<path class="{{ band.kind }}" d="{{ band.path }}"{{ opens(band.node) }}><title>{{ band.label }}: {{ band.value|euros }}</title></path>{% endfor %}
+    {% for item in flow.income %}{{ node(item, "start") }}{% endfor %}
+    <rect class="income" x="{{ flow.whole.x }}" y="{{ flow.whole.y|round(1) }}" width="10" height="{{ flow.whole.h|round(1) }}" rx="2"/><text class="strong" x="{{ flow.whole.x + 5 }}" y="{{ (flow.whole.y - 12)|round(1) }}" text-anchor="middle">{{ flow.whole.label }} <tspan>{{ flow.whole.value|euros }}</tspan></text>
+    {% for item in flow.sections %}{{ node(item, "end" if item.kind == "left" else "middle") }}{% endfor %}
+    {% for item in flow.lines %}{{ node(item, "end") }}{% endfor %}
+  </svg></div>
+  <ul class="flow-list">
+    {% for item in flow.income + flow.sections %}{{ row(item) }}
+    {% for line in flow.lines if line.parent is sameas item %}{{ row(line, "line") }}{% endfor %}{% endfor %}
+  </ul>
+  {% else %}<p class="empty-chart">Add what comes in, then what you spend in a typical month. The drawing shows where the money goes and what is left.</p>{% endif %}
+  <dialog class="flow-edit" aria-labelledby="flow-edit-title"><form method="post">
+    <h3 id="flow-edit-title"></h3>
+    <label data-own>Name<input name="label" autocomplete="off"></label>
+    <label data-own>Section<input name="section" list="sections" autocomplete="off"></label>
+    <datalist id="sections">{% for name in sections %}<option value="{{ name }}">{% endfor %}</datalist>
+    <label>Each month, in €<input name="amount" inputmode="decimal" autocomplete="off"></label>
+    <p class="soft" data-plan>This is the amount planned on the account. Leave it empty to stop.</p>
+    <p class="problem" role="alert" hidden></p>
+    <div><button>Save</button><button type="button" class="quiet" data-close>Cancel</button><button class="quiet" data-delete formnovalidate>Delete</button></div>
+  </form></dialog>
+</section>

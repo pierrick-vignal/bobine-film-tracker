@@ -1,0 +1,43 @@
+{% extends "money/layout.html" %}
+{% block title %}Settings – {{ money_name }}{% endblock %}
+{% block main %}
+<h1>Settings</h1>
+{% if message %}<p class="success" role="status">{{ message }}</p>{% endif %}
+{% if error %}<p class="problem" role="alert">{{ error }}</p>{% endif %}
+
+<section class="field" aria-labelledby="powens">
+  <h2 id="powens">Bank connections</h2>
+  <p>Powens signs in to the banks and reads the balances. Its sandbox is free, for up to 50 connections.</p>
+  {% if saved %}
+  <form method="post" action="{{ money_path }}/settings/powens/connect" data-full><button>Connect a bank</button></form>
+  <div class="banks">
+    {% for bank in banks %}
+    <h3>{{ bank.name }}</h3>
+    {% if bank.detail and bank.needs %}<p>{{ bank.name }} says: {{ bank.detail }}</p>{% endif %}
+    {% if bank.needs in ("sign-in", "bank") %}<form method="post" action="{{ money_path }}/settings/powens/connect" data-full><p>{% if bank.needs == "bank" %}The bank is waiting for something on its own website: a message to accept or a password to renew. Once it is done, sign in again here.{% else %}The bank asks you to sign in again.{% endif %}</p><input type="hidden" name="connection" value="{{ bank.id }}"><button>Sign in to {{ bank.name }}</button></form>
+    {% elif bank.needs == "wait" %}<p>The bank does not answer for now. Powens tries again on its own.</p>
+    {% elif bank.needs == "lost" %}<p>This connection cannot be repaired. Connect the bank again.</p>{% endif %}
+    <ul>{% for account in bank.accounts %}<li><span>{{ account.name }} <span class="soft">{{ account.type }}</span></span><strong>{% if account.currency == "EUR" or account.balance is none %}{{ account.balance|euros }}{% else %}{{ account.balance|round(2)|number }} {{ account.currency }}{% endif %}</strong></li>{% else %}<li class="soft">No account received yet.</li>{% endfor %}</ul>
+    {% else %}{% if not error %}<p class="soft">No bank connected yet.</p>{% endif %}{% endfor %}
+    {% if banks %}<p class="soft">These balances are only shown here for now: they do not change your accounts.</p>{% endif %}
+  </div>
+  {% else %}
+  <ol class="guide">
+    <li>Create a free account on <a href="https://console.powens.com" target="_blank" rel="noreferrer">the Powens console</a>, then a sandbox domain.</li>
+    <li>Add an application, with this redirect address: <code>{{ callback }}</code></li>
+    <li>In the connectors, activate your banks. Investments and employee savings may need “Wealth”, which Powens turns on by request.</li>
+    <li>Paste the three values of the application here.</li>
+  </ol>
+  {% endif %}
+  <details{% if not saved %} open{% endif %}><summary>{{ "Replace the keys" if saved else "Keys" }}</summary>
+    <form method="post" action="{{ money_path }}/settings/powens" class="fields" data-full>
+      <div class="wide"><label for="domain">Domain</label><input id="domain" name="domain" value="{{ domain|default(saved.domain)|default('') }}" placeholder="name-sandbox.biapi.pro" autocomplete="off" required></div>
+      <div><label for="client_id">Client ID</label><input id="client_id" name="client_id" value="{{ client_id|default(saved.client_id)|default('') }}" autocomplete="off" required></div>
+      <div><label for="client_secret">Client secret</label><input id="client_secret" name="client_secret" type="password" autocomplete="off" required></div>
+      <button>Check and save</button>
+    </form>
+    <p class="soft">The secret is used once and never saved. The access it gives stays in data/settings.json on this computer.</p>
+  </details>
+  {% if saved %}<form method="post" action="{{ money_path }}/settings/powens/forget" data-confirm="Delete every bank connection at Powens and the access kept here? Your accounts in {{ money_name }} stay." data-full><button class="quiet">Delete the connections</button></form>{% endif %}
+</section>
+{% endblock %}

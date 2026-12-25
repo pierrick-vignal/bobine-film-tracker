@@ -1,6 +1,7 @@
 import io
 import json
 import zipfile
+from contextlib import closing
 from datetime import date, timedelta
 
 import pytest
@@ -226,6 +227,10 @@ def test_zip_upload(client):
     page = client.post("/bobine/settings/trakt", files={"export": ("a.zip", buffer.getvalue())})
     assert "Trakt export imported" in page.text
     buffer.seek(0)
+    damaged = bytearray(buffer.getvalue())
+    damaged[60:200] = bytes(140)
+    page = client.post("/bobine/settings/trakt", files={"export": ("a.zip", bytes(damaged))})
+    assert "not a Trakt export" in page.text
     files = trakt_import.read_export(buffer)
     assert len(files["watched-history"]) == 2 and "ratings-movies" in files
     other = io.BytesIO()
@@ -337,6 +342,7 @@ def test_enrichment_survives_a_missing_title(base, monkeypatch):
 
     monkeypatch.setattr(tmdb, "details", details)
     enrichment.progress.update(done=0, error="")
+    enrichment.stopping.clear()
     enrichment.run()
     assert (enrichment.progress["done"], enrichment.progress["error"]) == (3, "")
     assert find(base, "Dark")["poster_path"] == "/p.jpg"
@@ -367,3 +373,104 @@ def test_statistics_put_the_widest_gaps_first(client, base):
     assert figures["agreement"] == 0.5
     assert figures["lengths"][0]["label"] == "1h30 to 2h"
     assert "+5.0 against the public" in client.get("/bobine/statistics").text
+
+
+def test_import_ignores_trakt_ids_and_reads_every_file(base):
+    """Trakt gave old numbers to new viewings: none may be lost."""
+    trakt_import.import_export(base, {"watched-history": [
+        {"id": 1, "watched_at": "2026-02-01T20:00:00.000Z", "movie": FILM}]})
+    assert find(base, "Gold")["plays"] == 2
+    old = {"title": "Old", "year": 1950, "ids": {"trakt": 40, "tmdb": 40}}
+    trakt_import.import_export(base, {
+        "watched-movies": [{"last_watched_at": "1950-01-01T00:00:00.000Z", "movie": old}],
+        "ratings-seasons": [{"rated_at": "2026-01-01T20:00:00.000Z", "rating": 4, "show": SHOW,
+                             "season": {"number": 1}}]})
+    assert find(base, "Old")["plays"] == 1
+    assert base.execute("SELECT rating FROM ratings WHERE season = 1").fetchone()[0] == 4
+
+
+def test_viewing_before_1970(client, base):
+    film = find(base, "Gold")["id"]
+    base.execute("UPDATE watches SET watched_at = '1942-11-26T00:00:00.000Z'")
+    base.commit()
+    assert client.get(f"/bobine/title/{film}").status_code == 200
+    assert client.get("/bobine").status_code == 200
+
+
+def test_backups(client, base, tmp_path, monkeypatch):
+    base.commit()
+    monkeypatch.chdir(tmp_path)
+    database.backup()
+    assert not (tmp_path / "repaire-backup.db").exists()  # no folder chosen
+    folder = tmp_path / "backups"
+    for day in range(1, 10):
+        (folder / f"repaire-2020-01-{day:02}.db").touch()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    page = client.post("/bobine/settings/backup", data={"folder": str(outside)})
+    assert "Backup saved" in page.text
+    database.backup()
+    kept = sorted(path.name for path in folder.glob("*.db"))
+    assert len(kept) == 7 and kept[0] == "repaire-2020-01-04.db"
+    assert kept[-1] == f"repaire-{date.today()}.db"
+    base.execute("DELETE FROM titles")  # as after losing the database
+    base.commit()
+    library.save_title(base, {"media_type": "movie", "tmdb_id": 1, "title": "New"})
+    base.commit()
+    database.backup()
+    [kept] = outside.glob("repaire-backup-*.db")
+    assert database.holdings(kept)[0] == 3
+    assert database.holdings(outside / "repaire-backup.db")[0] == 1
+
+
+def test_the_app_starts_when_a_backup_or_the_settings_fail(client, base, tmp_path, monkeypatch):
+    def refuse(_):
+        raise PermissionError
+    monkeypatch.setattr(database, "copy_to", refuse)
+    page = client.post("/bobine/settings/backup", data={"folder": str(tmp_path)})
+    assert "Nothing can be written" in page.text
+    assert "backup_folder" not in config.read_settings()
+    (tmp_path / "settings.json").write_text("")
+    database.backup()
+    assert config.read_settings() == {}
+
+
+def test_surprise_looks_at_the_whole_watchlist(client, base, monkeypatch):
+    """Even past the first page, and with a title that TMDB has removed."""
+    def request(path, **_):
+        if path == "/movie/1/watch/providers":
+            raise tmdb.TmdbError("gone", 404)
+        return {"results": {"FR": {"flatrate": [1]}} if path.startswith("/movie/438631/") else {}}
+    monkeypatch.setattr(tmdb, "request", request)
+    monkeypatch.setattr(library, "PAGE_SIZE", 1)
+    for number in (1, 2, None):
+        title = library.save_title(base, {
+            "media_type": "movie", "tmdb_id": number, "title": f"Film {number}"})
+        library.toggle_watchlist(base, title)
+    base.commit()
+    answer = client.get("/bobine/surprise", follow_redirects=False)
+    assert answer.headers["location"] == f"/bobine/title/{find(base, 'Dune')['id']}"
+
+
+def test_marking_works_without_tmdb(client, base):
+    base.commit()
+    answer = client.post(
+        "/bobine/mark", data={"media_type": "movie", "tmdb_id": 438631, "action": "seen"})
+    assert answer.json()["seen"]
+
+
+def test_refresh_includes_titles_added_meanwhile(client, base, monkeypatch):
+    base.commit()
+    asked = []
+
+    def details(media_type, tmdb_id):
+        if tmdb_id == 70523:  # one of the first round
+            with closing(database.connect()) as other, other:
+                library.toggle_watchlist(other, library.save_title(other, {
+                    "media_type": "movie", "tmdb_id": 7, "title": "Late"}))
+        asked.append(tmdb_id)
+        return {"title": "Found"}, [], []
+    monkeypatch.setattr(tmdb, "details", details)
+    enrichment.stopping.clear()
+    enrichment.run()
+    assert sorted(asked) == [7, 70523, 334524, 438631]
