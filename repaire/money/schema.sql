@@ -33,13 +33,11 @@ CREATE TABLE IF NOT EXISTS month_lines (
     amount REAL NOT NULL
 );
 
--- Things to do, about the site itself (site = 1) or the money. The next step of an account is
--- stored with it, and comes here once done.
+-- Things to do. The next step of an account is stored with it, and comes here once done.
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY,
     label TEXT NOT NULL,
     due TEXT,
     done_on TEXT,
-    account_id INTEGER REFERENCES accounts (id) ON DELETE CASCADE,
-    site INTEGER NOT NULL DEFAULT 0
+    account_id INTEGER REFERENCES accounts (id) ON DELETE CASCADE
 );

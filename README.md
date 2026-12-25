@@ -104,11 +104,11 @@ The hub also hosts Coffre (`/coffre`), which replaces the Notion table where I f
 It is a first version:
 
 - Net worth, gains, compounded yearly return, expected yearly income, and their evolution next to
-  the money put in
+  the money invested
 - A map of the accounts, sized by amount and grouped by type, availability, yield or plan
 - Cash flow of a typical month: what comes in, what is spent, what is invested and what is left.
   Each amount is changed by clicking it on the drawing
-- A to-do list, with the next step of each account. The hub has its own, about the site itself
+- A to-do list, with the next step of each account
 - One form to update every account at once. Deposits are typed apart, so they never count as gains
 
 Values are typed by hand for now. The settings can already connect banks through
@@ -136,7 +136,7 @@ Linux and Windows. The browser script has no automated test.
 ## Layout
 
 ```
-repaire/            hub page, to-do lists, settings, database and backups
+repaire/            hub page, settings, database and backups
 repaire/films/      Bobine: import, TMDB client, filters, statistics, recommendations
 repaire/money/      Coffre: accounts, values over time, charts
 repaire/templates/  Jinja pages

@@ -18,11 +18,5 @@
     <p>Savings and investments</p>
     <p class="door-foot">{% if money.tracked %}{{ money.value|euros }} in {{ money.accounts }} account{{ "s" if money.accounts != 1 }}{% else %}No account yet{% endif %}</p>
   </a>
-  <a class="door door-todo" href="/todo">
-    <h2>To do on the site</h2>
-    {% if left %}<ul>{% for task in left[:3] %}<li>{{ task.label }}</li>{% endfor %}</ul>
-    <p class="door-foot">{{ left|length }} left</p>
-    {% else %}<p class="door-foot">Nothing left</p>{% endif %}
-  </a>
 </main>
 {% endblock %}

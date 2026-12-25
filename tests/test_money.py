@@ -6,7 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from repaire import config, database, tasks
+from repaire import config, database
 from repaire.main import app
 from repaire.money import portfolio, powens
 from repaire.money import routes as money_routes
@@ -522,31 +522,14 @@ def test_tasks_and_next_steps_share_one_list(client, base):
     client.post(f"/coffre/accounts/{account}/step/done", data={"step": "An older step"})
     assert portfolio.accounts(base)[0]["next_step"] == "Ask for a refund"
     client.post(f"/coffre/accounts/{account}/step/done", data={"step": "Ask for a refund"})
-    client.post(f"/todo/{left[0]['id']}/done")
+    client.post(f"/coffre/todo/{left[0]['id']}/done")
     left, done = portfolio.to_do(base, portfolio.accounts(base))
     assert [task["label"] for task in left] == ["Read <the> terms"]
     assert {task["label"] for task in done} == {"Compare fees", "Ask for a refund"}
     refund = next(task for task in done if task["account"])
-    client.post(f"/todo/{refund['id']}/done")  # to do again
+    client.post(f"/coffre/todo/{refund['id']}/done")  # to do again
     assert len(portfolio.to_do(base, portfolio.accounts(base))[0]) == 2
-    client.post(f"/todo/{refund['id']}/delete")
+    client.post(f"/coffre/todo/{refund['id']}/delete")
     assert len(portfolio.to_do(base, portfolio.accounts(base))[0]) == 1
     assert client.post("/coffre/todo", data={"label": " "}).status_code == 400
     assert client.post("/coffre/todo", data={"label": "x", "due": "soon"}).status_code == 400
-
-
-def test_the_site_has_its_own_list(client, base):
-    client.post("/coffre/todo", data={"label": "Compare fees"})
-    client.post("/todo", data={"label": "Add <a> page"})
-    assert "Add &lt;a&gt; page" in client.get("/").text
-    assert "Compare fees" not in client.get("/").text + client.get("/todo").text
-    assert "Add &lt;a&gt; page" not in client.get("/coffre/todo").text
-    [task], _ = tasks.read(base, site=True)
-    answer = client.post(f"/todo/{task['id']}/done")
-    assert answer.url.path == "/todo" and "Done (1)" in answer.text
-    assert "Nothing left" in client.get("/").text
-    client.post(f"/todo/{task['id']}/delete")
-    assert tasks.read(base, site=True) == ([], [])
-    assert client.post(f"/todo/{task['id']}/delete").status_code == 404
-    error = client.post("/todo", data={"label": ""})
-    assert error.status_code == 400 and "Back to the list" in error.text
