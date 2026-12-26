@@ -351,6 +351,19 @@ def test_marks_on_posters_and_surprise(client, base, monkeypatch):
     assert (state["seen"], state["planned"], state["rating"]) == (True, False, None)
 
 
+def test_home_shows_the_eye_on_a_watched_title(client, base, monkeypatch):
+    recent = candidate(3, "New film", 18) | {
+        "year": date.today().year, "backdrop_path": "/b.jpg"}
+    monkeypatch.setenv("TMDB_API_KEY", "test")
+    monkeypatch.setattr(tmdb, "trending", lambda: [dict(recent)])
+    assert 'class="watched"' not in client.get("/bobine").text
+    library.rate(base, library.save_title(base, recent), 8)
+    base.commit()
+    page = client.get("/bobine").text
+    assert 'class="watched" role="img" aria-label="Watched"' in page
+    assert "Seen</span>" not in page
+
+
 def test_backup_folder(client, tmp_path):
     folder = tmp_path / "cloud"
     address = "/bobine/settings/backup"

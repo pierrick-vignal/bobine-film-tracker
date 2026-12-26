@@ -34,6 +34,8 @@
 
 {% macro scale(current=None) %}{% for value in range(1, 11) %}<button name="rating" value="{{ value }}" aria-pressed="{{ 'true' if value == current else 'false' }}"{% if value == current %} title="Remove my rating"{% endif %}>{{ value }}</button>{% endfor %}{% endmacro %}
 {% macro eye() %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>{% endmacro %}
+{# The badge of a watched title where there is no button to press. #}
+{% macro watched() %}<span class="watched" role="img" aria-label="Watched" title="Watched">{{ eye() }}</span>{% endmacro %}
 {% macro bookmark() %}<svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M6 3.500h12V21l-6-4.500L6 21z"/></svg>{% endmacro %}
 
 {% macro episodes(row) %}S{{ row.season }} E{{ row.first }}{% if row.last > row.first %}–{{ row.last }}{% endif %}{% endmacro %}

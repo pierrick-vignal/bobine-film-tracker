@@ -10,7 +10,7 @@
       <img class="backdrop" src="{{ title.backdrop_path|image('w1280') }}" alt=""{% if not loop.first %} loading="lazy"{% endif %}>
       <div class="screen-text">
         <h1><a href="{{ parts.link(title) }}">{{ title.title }}</a></h1>
-        <p class="facts">{{ parts.mine(title) }}{{ parts.scores(title) }}<span>{{ kind_name(title) }}</span>{% if title.year %}<span>{{ title.year }}</span>{% endif %}{% if title.status == "seen" %}<span>Seen</span>{% endif %}</p>
+        <p class="facts">{{ parts.mine(title) }}{{ parts.scores(title) }}<span>{{ kind_name(title) }}</span>{% if title.year %}<span>{{ title.year }}</span>{% endif %}{% if title.status == "seen" %}{{ parts.watched() }}{% endif %}</p>
         <p class="overview">{{ title.overview }}</p>
         <a class="button" href="{{ parts.link(title) }}">View details</a>
       </div>

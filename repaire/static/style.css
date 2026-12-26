@@ -106,10 +106,10 @@ button.quiet { background: transparent; border-color: transparent; color: inheri
 .card .soft { font-size: .9rem; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.75rem 1.1rem; }
 .marks { position: absolute; top: .45rem; right: .45rem; display: grid; gap: .35rem; }
-.mark { display: grid; place-items: center; width: 2.3rem; min-height: 2.3rem; padding: 0; border: 0; border-radius: 50%; background: #000b; color: #fff; }
-.mark svg { width: 1.25rem; stroke-width: 2; }
+.mark, .watched { display: grid; place-items: center; width: 2.3rem; min-height: 2.3rem; padding: 0; border: 0; border-radius: 50%; background: #000b; color: #fff; }
+.mark svg, .watched svg { width: 1.25rem; stroke-width: 2; }
 .mark:hover { background: #000; filter: none; }
-.mark[aria-pressed=true] { background: #fff; color: #0b0c0e; }
+.mark[aria-pressed=true], .watched { background: #fff; color: #0b0c0e; }
 [aria-pressed=true] .fill { fill: currentColor; }
 .cross svg { width: 1.1rem; stroke-width: 3; }
 .cross:hover, .cross:focus-visible { background: #e01b24; }
