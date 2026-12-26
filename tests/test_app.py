@@ -171,8 +171,8 @@ def candidate(tmdb_id, title, genre):
             "community_votes": 5000, "release_date": "2020-01-01", "is_anime": 0}
 
 
-def test_recommendations_follow_my_ratings(client, base):
-    """Loves science fiction, hates horror: the ranking must show it."""
+def rate_two_genres(base):
+    """Loves science fiction, hates horror."""
     for number in range(40):
         loved = number % 2 == 0
         title = library.save_title(base, {
@@ -183,19 +183,57 @@ def test_recommendations_follow_my_ratings(client, base):
         related = candidate(1, "Good film", 878) if loved else candidate(2, "Bad film", 27)
         library.save_details(base, title, {}, (), [related, candidate(555, "Hidden", 878)])
     base.commit()
+
+
+def test_recommendations_follow_my_ratings(client, base):
+    rate_two_genres(base)
     found = recommendations.recommend(base)
     assert [title["title"] for title in found] == ["Good film"]  # 555 is hidden, 2 only disliked
-    assert found[0]["expected"] > 8
+    assert found[0]["expected"] > 7
     [estimated] = recommendations.add_estimates(base, [candidate(2, "Bad film", 27)])
     assert estimated["expected"] < 5
     results = recommendations.evaluate(base)
     assert results["model"] < results["my average"]
     assert "Good film" in client.get("/bobine").text
     link = "/bobine/tmdb/movie/1"
-    assert link in client.get("/bobine/explore?sort=estimate&estimate_min=8").text
+    assert link in client.get("/bobine/explore?sort=estimate&estimate_min=7").text
     assert link not in client.get("/bobine/explore?sort=estimate&estimate_max=5").text
     client.post("/bobine/dismiss", data={"media_type": "movie", "tmdb_id": 1})
     assert not recommendations.recommend(base)
+
+
+def test_the_first_model_can_be_used_again(client, base):
+    rate_two_genres(base)
+    [title] = recommendations.recommend(base)
+    recent = title["expected"]
+    config.save_setting("rating_model", "simple")
+    [title] = recommendations.recommend(base)
+    assert title["expected"] > 8 and title["expected"] != recent
+    results = recommendations.evaluate(base)
+    assert results["model"] == results["simple model"]
+    config.save_setting("rating_model", "unknown")
+    [title] = recommendations.recommend(base)
+    assert title["expected"] == recent
+
+
+def test_estimates_follow_the_language_and_the_decade(client, base):
+    """Same genre and same public rating everywhere: only the new model sees a difference."""
+    for number in range(60):
+        korean, old = number % 2 == 0, number % 3 == 0
+        title = library.save_title(base, candidate(2000 + number, f"Film {number}", 18) | {
+            "original_language": "ko" if korean else "en", "year": 1975 if old else 2015})
+        library.rate(base, title, 5 + 3 * korean - 2 * old)
+    base.commit()
+
+    def estimate(**changes):
+        [title] = recommendations.add_estimates(base, [candidate(1, "New", 18) | changes])
+        return title["expected"]
+
+    assert estimate(original_language="ko") > estimate(original_language="en") + 1
+    assert estimate(year=2015) > estimate(year=1975) + 0.5
+    # A language never rated and a missing date or public rating must not break anything.
+    assert 1 <= estimate(original_language="xx", year=None, community_rating=None,
+                         community_votes=None) <= 10
 
 
 def test_every_page_opens(client, base):

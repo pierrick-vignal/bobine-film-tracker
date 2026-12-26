@@ -1,23 +1,28 @@
 """Personal recommendations, learnt from my own ratings.
 
-Each title is described by a few numbers:
+Each title is described by:
 - neighbours: how I rated the titles that TMDB relates to it
-- genres: how I usually rate its genres
 - public: its public rating, pulled towards the average when votes are few
-- whether it is a series, whether it is an anime
+- whether it is a series, whether it is an anime, its year, its number of votes
+- its genres, its language and its decade, one yes/no column for each
 
-A ridge regression on the titles I rated gives the weight of each number. When
+A ridge regression on the titles I rated gives the weight of each column. When
 describing a rated title, its own rating is left out, otherwise the model would
 be learning from the answer.
+
+The first version of the model, with the genres summed up in one number, is
+kept. To use it again, add "rating_model": "simple" to data/settings.json.
 
 Check on real data: python -m repaire.films.recommendations
 """
 
 import random
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import closing
 from math import log1p, sqrt
+from statistics import median
 
+from .. import config
 from .. import database as db
 from .filters import kind_of
 
@@ -25,11 +30,13 @@ NEIGHBOUR_SHRINKAGE = 1.5  # weight of "I don't know" against related ratings
 GENRE_SHRINKAGE = 8
 PUBLIC_VOTES = 500
 RIDGE = 3.0
+PROFILE_RIDGE = 30.0  # chosen by cross-validation
+RARE_TRAIT = 3  # a genre, language or decade rated less often says too little
 MINIMUM_RATINGS = 20
 MINIMUM_VOTES = 150
 DAYS_IN_CINEMAS = 120  # films reach French homes after about four months
 
-cache: dict = {"signature": None, "taste": None, "weights": [], "titles": []}
+cache: dict = {"signature": None, "model": None, "titles": []}
 
 
 def genre_list(row) -> list[str]:
@@ -77,7 +84,7 @@ class Taste:
 
 
 def solve(matrix: list[list[float]], target: list[float]) -> list[float]:
-    """Gaussian elimination with pivoting, enough for six unknowns."""
+    """Gaussian elimination with pivoting, enough for a few dozen unknowns."""
     size = len(target)
     rows = [line[:] + [value] for line, value in zip(matrix, target)]
     for column in range(size):
@@ -106,6 +113,79 @@ def fit(taste: Taste) -> list[float]:
 def predict(taste: Taste, weights: list[float], key, row) -> float:
     value = taste.mean + sum(a * b for a, b in zip(weights, taste.describe(key, row)))
     return min(max(value, 1.0), 10.0)
+
+
+class SimpleModel:
+    """The first version: six numbers, the genres summed up in one."""
+
+    def __init__(self, taste: Taste):
+        self.taste, self.weights = taste, fit(taste)
+
+    def predict(self, key, row) -> float:
+        return predict(self.taste, self.weights, key, row)
+
+
+def traits(row) -> set[tuple]:
+    """What a title is, as opposed to how much of something it has."""
+    found = {("genre", genre) for genre in genre_list(row)}
+    found.add(("language", row["original_language"]))
+    if row["year"]:
+        found.add(("decade", row["year"] // 10))
+    return found
+
+
+class ProfileModel:
+    """One weight for each genre, language and decade, next to the other numbers."""
+
+    def __init__(self, taste: Taste):
+        self.taste = taste
+        years = [row["year"] for row in taste.rated.values() if row["year"]]
+        self.usual_year = sum(years) / len(years) if years else 0.0  # for titles without a date
+        counts = Counter(trait for row in taste.rated.values() for trait in traits(row))
+        self.known = sorted((trait for trait, count in counts.items() if count >= RARE_TRAIT),
+                            key=str)
+        lines = [self.numbers(key, row) + self.flags(row) for key, row in taste.rated.items()]
+        columns = list(zip(*lines))
+        self.means = [sum(column) / len(column) for column in columns]
+        # Numbers are put on the same scale. The yes/no columns already share one.
+        numbers = len(columns) - len(self.known)
+        self.spreads = [
+            sqrt(sum((value - mean) ** 2 for value in column) / len(column)) or 1.0
+            if index < numbers else 1.0
+            for index, (column, mean) in enumerate(zip(columns, self.means))]
+        lines = [self.scale(line) for line in lines]
+        target = [row["rating"] - taste.mean for row in taste.rated.values()]
+        columns = list(zip(*lines))
+        matrix = [[sum(a * b for a, b in zip(one, other)) + PROFILE_RIDGE * (one is other)
+                   for other in columns] for one in columns]
+        self.weights = solve(
+            matrix, [sum(a * b for a, b in zip(column, target)) for column in columns])
+
+    def numbers(self, key, row) -> list[float]:
+        _, neighbours, _, public, show, anime = self.taste.describe(key, row)
+        return [neighbours, public, show, anime, log1p(row["community_votes"] or 0),
+                float(row["year"] or self.usual_year)]
+
+    def flags(self, row) -> list[float]:
+        owned = traits(row)
+        return [float(trait in owned) for trait in self.known]
+
+    def scale(self, line: list[float]) -> list[float]:
+        return [(value - mean) / spread
+                for value, mean, spread in zip(line, self.means, self.spreads)]
+
+    def predict(self, key, row) -> float:
+        line = self.scale(self.numbers(key, row) + self.flags(row))
+        value = self.taste.mean + sum(a * b for a, b in zip(self.weights, line))
+        return min(max(value, 1.0), 10.0)
+
+
+MODELS = {"profile": ProfileModel, "simple": SimpleModel}
+
+
+def chosen_model() -> str:
+    name = config.read_settings().get("rating_model")
+    return name if name in MODELS else "profile"
 
 
 def load(database) -> tuple[dict, dict]:
@@ -140,7 +220,8 @@ def mix_kinds(found: list[dict], rated: dict) -> list[dict]:
 
 def learn(database) -> dict:
     """Fit the model and rank unseen titles, only when the library has changed."""
-    signature = tuple(database.execute(
+    name = chosen_model()
+    signature = (name, *database.execute(
         """SELECT (SELECT COUNT(*) || '-' || TOTAL(rating) || '-' || MAX(rated_at) FROM ratings),
                   (SELECT COUNT(*) || '-' || TOTAL(title_id) || '-' || MAX(id) FROM watches),
                   (SELECT COUNT(*) || '-' || TOTAL(title_id) FROM watchlist),
@@ -150,10 +231,10 @@ def learn(database) -> dict:
         return cache
 
     rated, links = load(database)
-    taste, weights, found = None, [], []
+    model, found = None, []
     if len(rated) >= MINIMUM_RATINGS:
         taste = Taste(rated, links)
-        weights = fit(taste)
+        model = MODELS[name](taste)
         for row in database.execute(
             """
             SELECT c.*, EXISTS (SELECT 1 FROM library l WHERE l.media_type = c.media_type
@@ -172,13 +253,13 @@ def learn(database) -> dict:
             key = (row["media_type"], row["tmdb_id"])
             liked = sum(value > 0 for value, _ in taste.neighbours(key))
             if liked:
-                expected = predict(taste, weights, key, row)
+                expected = model.predict(key, row)
                 # Agreement between several liked titles breaks near ties.
                 found.append(dict(row) | {
                     "status": "planned" if row["planned"] else "untracked",
                     "expected": expected, "score": expected + 0.15 * log1p(liked)})
         found = mix_kinds(found, rated)
-    cache.update(signature=signature, taste=taste, weights=weights, titles=found)
+    cache.update(signature=signature, model=model, titles=found)
     return cache
 
 
@@ -189,12 +270,12 @@ def recommend(database) -> list[dict]:
 
 def add_estimates(database, titles: list[dict]) -> list[dict]:
     """Add the rating I would give to every title I have not rated."""
-    model = learn(database)
-    if model["taste"]:
+    model = learn(database)["model"]
+    if model:
         for title in titles:
             if not title.get("rating"):
                 key = (title["media_type"], title["tmdb_id"])
-                title["expected"] = predict(model["taste"], model["weights"], key, title)
+                title["expected"] = model.predict(key, title)
     return titles
 
 
@@ -203,18 +284,22 @@ def evaluate(database, folds: int = 10) -> dict[str, float]:
     rated, links = load(database)
     keys = list(rated)
     random.Random(0).shuffle(keys)
-    errors: dict[str, list[float]] = {"model": [], "my average": [], "public rating": []}
+    errors: dict[str, list[float]] = {
+        "model": [], "simple model": [], "my average": [], "my median": [], "public rating": []}
     pairs = []
     for fold in range(folds):
         hidden = set(keys[fold::folds])
         taste = Taste({key: row for key, row in rated.items() if key not in hidden}, links)
-        weights = fit(taste)
+        model, simple = MODELS[chosen_model()](taste), SimpleModel(taste)
+        middle = median(row["rating"] for row in taste.rated.values())
         for key in hidden:
             row, truth = rated[key], rated[key]["rating"]
-            expected = predict(taste, weights, key, row)
+            expected = model.predict(key, row)
             pairs.append((expected, truth))
             errors["model"].append(abs(expected - truth))
+            errors["simple model"].append(abs(simple.predict(key, row) - truth))
             errors["my average"].append(abs(taste.mean - truth))
+            errors["my median"].append(abs(middle - truth))
             errors["public rating"].append(abs((row["community_rating"] or taste.mean) - truth))
     results = {name: sum(values) / len(values) for name, values in errors.items()}
     count = len(pairs)

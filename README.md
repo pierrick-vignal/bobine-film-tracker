@@ -68,32 +68,42 @@ flowchart LR
 ## Rating estimate
 
 TMDB lists related titles for each title of the library: these are the candidates. Each one is
-described by a few numbers:
+described by:
 
 | Feature | Meaning |
 |---|---|
 | Neighbours | How I rated its related titles, weighted by closeness |
-| Genres | How I usually rate its genres |
 | Public rating | Pulled towards the average when votes are few |
 | Type | Series or not, Asian animation or not |
+| Year and votes | Release year, and number of public votes on a log scale |
+| Genres, language, decade | One yes/no column each, when at least three rated titles share it |
 
 A ridge regression, written in plain Python, learns the weights from my ratings. When it describes a
-title I rated, that rating is left out of the neighbours and genres, otherwise the model would learn
-from the answer.
+title I rated, that rating is left out of the neighbours, otherwise the model would learn from the
+answer.
+
+The first version, which summed up the genres in one number, is still there: add
+`"rating_model": "simple"` to `data/settings.json` to use it.
 
 ### Results
 
-10-fold cross-validation on my 773 ratings, December 2026:
+10-fold cross-validation on my 774 ratings, December 2026:
 
 | Prediction | Mean absolute error |
 |---|---|
-| Model | **1.21** |
+| Model | **1.14** |
+| My median rating | 1.17 |
+| First version of the model | 1.21 |
 | Public rating | 1.23 |
 | My average rating | 1.25 |
 
-- The gain is small. The correlation between estimates and real ratings is 0.28.
-- Ranking is where it helps: I rated the top 20 % of its predictions 7.75 on average, against 7.11
+- The correlation between estimates and real ratings is 0.40, against 0.28 for the first version.
+- Learning on the oldest 486 ratings to predict the 288 that followed gives an error of 1.39,
+  against 1.47 for the first version.
+- Ranking is where it helps: I rated the top 20 % of its predictions 7.93 on average, against 7.11
   for all titles.
+- Also tried: directors, actors, keywords, countries, plot embeddings, nearest neighbours, gradient
+  boosting and averages of several models. None did clearly better on the ratings that came later.
 - The ratings are biased: I mostly watch what I expect to like, so there are few low ones to learn from.
 
 `uv run python -m repaire.films.recommendations` runs the same measure on the local library.
