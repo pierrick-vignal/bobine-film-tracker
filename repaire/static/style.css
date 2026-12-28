@@ -454,7 +454,7 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .tasks textarea { display: block; width: 100%; margin-top: .3rem; font-weight: 400; field-sizing: content; }
 .tasks details button { justify-self: start; }
 .tasks .done strong { color: var(--soft); font-weight: 400; text-decoration: line-through; }
-.late { color: var(--ink); font-weight: 700; }
+.ready { color: var(--ink); font-weight: 700; }
 .tick { width: 1.7rem; height: 1.7rem; min-height: 0; padding: 0; border: 2px solid var(--soft); border-radius: .3rem; background: none; color: var(--on-slice); font-size: 1.1rem; line-height: 1; }
 .tick:hover { border-color: var(--accent); }
 .done .tick { border-color: var(--accent); background: var(--accent); }

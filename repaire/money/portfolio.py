@@ -210,14 +210,14 @@ def to_do(database: sqlite3.Connection, found: list[dict]) -> tuple[list[dict], 
     """What is left to do, the most urgent first, with the next step of each account. Then what
     is done, the latest first.
 
-    The date of an account's next step is the day from which it is possible ("after"): the end of
-    the last loan, or a withdrawal to wait for. The date of a task is a deadline ("before").
+    A date is the day from which to look at it: the end of the last loan, or money that should have
+    arrived by then.
     """
     named = {account["id"]: account for account in found}
     tasks = [dict(row) | {"account": named.get(row["account_id"])}
              for row in database.execute("SELECT * FROM tasks ORDER BY done_on DESC, id DESC")]
     steps = [{"id": None, "label": account["next_step"], "due": account["next_date"],
-              "after": True, "account": account}
+              "account": account}
              for account in found if account["next_step"]]
     known = database.execute("SELECT * FROM details").fetchall()
     of_tasks = {row["task_id"]: row for row in known}
