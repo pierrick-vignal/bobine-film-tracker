@@ -4,12 +4,13 @@
 <h1>Update the values</h1>
 {% if groups|selectattr(2)|list %}
 <p class="intro">Type only what changed. “Added” is the money you put in since the last value, with a minus for a withdrawal, so that it never counts as a gain.</p>
+{% if linked %}<form method="post" action="{{ money_path }}/settings/powens/read" data-full><button class="quiet">Read the banks again</button></form>{% endif %}
 <form method="post" action="{{ money_path }}/update" class="update" data-full>
   {% for title, detail, members in groups if members %}
   <section>
     <h2>{{ title }}</h2><p class="soft">{{ detail }}</p>
     <ul class="cards">{% for account in members %}<li class="{{ account.category }}">
-      <p class="card-head">{{ parts.logo(account.name, account.category) }}<span><strong>{% if account.link %}<a href="{{ account.link }}" target="_blank" rel="noreferrer" title="Open the website">{{ account.name }}</a>{% else %}{{ account.name }}{% endif %}</strong><small>{% if account.updated_on %}{{ account.value|euros }} on {{ account.updated_on|short_date }}{% else %}No value yet{% endif %}</small></span></p>
+      <p class="card-head">{{ parts.logo(account.name, account.category) }}<span><strong>{{ account.name }}</strong><small>{% if account.updated_on %}{{ account.value|euros }} on {{ account.updated_on|short_date }}{% else %}No value yet{% endif %}</small></span>{{ parts.site(account) }}</p>
       <label>New value<input name="value_{{ account.id }}" inputmode="decimal" aria-label="New value of {{ account.name }}" placeholder="{{ account.value|euros if account.value is not none else "€" }}"></label>
       <label>Added<input name="added_{{ account.id }}" inputmode="decimal" aria-label="Added to or taken out of {{ account.name }}" placeholder="0"></label>
     </li>{% endfor %}</ul>

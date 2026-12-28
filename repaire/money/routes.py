@@ -12,7 +12,7 @@ from starlette.datastructures import FormData
 from .. import config
 from ..database import Database
 from ..web import templates
-from . import portfolio, powens
+from . import banks, portfolio, powens
 from .charts import flow, line_chart, tree_map
 
 router = APIRouter(prefix=config.MONEY_PATH)
@@ -179,16 +179,22 @@ def delete_examples(database: Database):
 
 @router.get("/todo")
 def show_tasks(request: Request, database: Database):
-    left, done = portfolio.to_do(database, portfolio.accounts(database))
-    return page(request, "todo", "todo", left=left, done=done)
+    found = portfolio.accounts(database)
+    left, done = portfolio.to_do(database, found)
+    return page(request, "todo", "todo", left=left, done=done,
+                found=sorted(found, key=lambda account: account["name"].lower()))
 
 
 @router.post("/todo")
 def add_task(database: Database, label: Annotated[str, Form()] = "",
-             due: Annotated[str, Form()] = ""):
+             due: Annotated[str, Form()] = "", platform: Annotated[str, Form()] = ""):
     if not label.strip():
         raise HTTPException(400, "Write what there is to do.")
-    database.execute("INSERT INTO tasks (label, due) VALUES (?, ?)", (label.strip(), any_day(due)))
+    known = {str(account["id"]): account["id"] for account in portfolio.accounts(database)}
+    if platform and platform not in known:
+        raise HTTPException(400, "Choose a platform from the list.")
+    database.execute("INSERT INTO tasks (label, due, account_id) VALUES (?, ?, ?)",
+                     (label.strip(), any_day(due), known.get(platform)))
     return back_to("/todo")
 
 
@@ -279,7 +285,7 @@ def delete_entry(database: Database, account: ExistingAccount, day: Annotated[st
 def show_update(request: Request, database: Database):
     found = [account for account in portfolio.accounts(database)
              if account["status"] != "idea" or account["value"] is not None]
-    return page(request, "update", "update", groups=[
+    return page(request, "update", "update", linked=banks.links(database), groups=[
         (title, detail, [account for account in found if account["category"] in categories])
         for title, detail, categories in portfolio.SOURCES])
 
@@ -314,6 +320,10 @@ def add_entry(database: Database, account: ExistingAccount, form: ValuesForm):
 SETTINGS_MESSAGES = {
     "keys": "Keys accepted. You can now connect a bank.",
     "bank": "Bank connected. Its accounts appear below.",
+    "linked": "Links saved. The linked accounts now follow the bank.",
+    "read": "The banks were read again, and the linked accounts are up to date.",
+    "kept": "Powens does not read a bank again so soon. The accounts show its last reading.",
+    "unread": "A bank could not be read. What it is waiting for is written below.",
     "forgotten": "The connections and the token are deleted.",
     "stopped": "The connection was stopped before the end. Nothing was changed.",
     "failed": "Powens had a problem and the bank is not connected. Try again later.",
@@ -323,19 +333,58 @@ SETTINGS_MESSAGES = {
 
 def settings_page(request: Request, message: str = "", error: str = "", **context):
     saved = powens.saved()
-    banks = []
+    connected = []
     if saved:
         try:
-            banks = powens.connections()
+            connected = powens.connections()
         except powens.PowensError as problem:
             error = error or str(problem)
     return page(request, "settings", "settings", message=message, error=error, saved=saved,
-                banks=banks, callback=str(request.url_for("powens_callback")), **context)
+                banks=connected, callback=str(request.url_for("powens_callback")), **context)
 
 
 @router.get("/settings")
-def settings(request: Request, message: str = ""):
-    return settings_page(request, SETTINGS_MESSAGES.get(message, ""))
+def settings(request: Request, database: Database, message: str = ""):
+    return settings_page(
+        request, SETTINGS_MESSAGES.get(message, ""), links=banks.links(database),
+        found=sorted(portfolio.accounts(database), key=lambda account: account["name"].lower()))
+
+
+@router.post("/settings/links")
+def save_links(request: Request, database: Database, form: ValuesForm):
+    """Choose which account receives the balance of each bank account, then copy the balances."""
+    known = {str(account["id"]): account["id"] for account in portfolio.accounts(database)}
+    chosen = {}
+    for name, value in form.items():
+        bank = name.removeprefix("bank_")
+        if bank.isdecimal():
+            if value and value not in known:
+                raise HTTPException(400, "Choose an account from the list.")
+            chosen[int(bank)] = known.get(str(value))
+    used = [account for account in chosen.values() if account is not None]
+    if len(used) != len(set(used)):
+        raise HTTPException(400, "Two bank accounts cannot fill the same account.")
+    try:
+        connected = powens.connections()
+        banks.link(database, chosen)
+        banks.copy(database, connected)
+    except powens.PowensError as problem:
+        raise HTTPException(502, str(problem)) from None
+    return back_to("/settings?message=linked")
+
+
+@router.post("/settings/powens/read")
+def read_banks(database: Database):
+    """Read the banks again now, then copy the balances."""
+    try:
+        accepted = powens.sync()
+        connected = powens.connections()
+        banks.copy(database, connected)
+    except powens.PowensError as problem:
+        raise HTTPException(502, str(problem)) from None
+    message = ("unread" if any(bank["needs"] for bank in connected)
+               else "read" if accepted else "kept")
+    return back_to(f"/settings?message={message}")
 
 
 @router.post("/settings/powens")
@@ -377,9 +426,10 @@ def powens_callback(request: Request, state: str = "", error: str = ""):
 
 
 @router.post("/settings/powens/forget")
-def forget_powens(request: Request):
+def forget_powens(request: Request, database: Database):
     try:
         powens.forget()
     except powens.PowensError as problem:
         return settings_page(request, error=str(problem))
+    database.execute("DELETE FROM bank_links")
     return back_to("/settings?message=forgotten")

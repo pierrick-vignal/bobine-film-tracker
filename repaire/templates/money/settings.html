@@ -10,16 +10,20 @@
   <p>Powens signs in to the banks and reads the balances. Its sandbox is free, for up to 50 connections.</p>
   {% if saved %}
   <form method="post" action="{{ money_path }}/settings/powens/connect" data-full><button>Connect a bank</button></form>
+  {% if banks %}<form method="post" action="{{ money_path }}/settings/powens/read" data-full><button class="quiet">Read the banks again</button></form>{% endif %}
+  <form id="links" method="post" action="{{ money_path }}/settings/links" data-full></form>
   <div class="banks">
     {% for bank in banks %}
     <h3>{{ bank.name }}</h3>
     {% if bank.detail and bank.needs %}<p>{{ bank.name }} says: {{ bank.detail }}</p>{% endif %}
     {% if bank.needs in ("sign-in", "bank") %}<form method="post" action="{{ money_path }}/settings/powens/connect" data-full><p>{% if bank.needs == "bank" %}The bank is waiting for something on its own website: a message to accept or a password to renew. Once it is done, sign in again here.{% else %}The bank asks you to sign in again.{% endif %}</p><input type="hidden" name="connection" value="{{ bank.id }}"><button>Sign in to {{ bank.name }}</button></form>
     {% elif bank.needs == "wait" %}<p>The bank does not answer for now. Powens tries again on its own.</p>
-    {% elif bank.needs == "lost" %}<p>This connection cannot be repaired. Connect the bank again.</p>{% endif %}
-    <ul>{% for account in bank.accounts %}<li><span>{{ account.name }} <span class="soft">{{ account.type }}</span></span><strong>{% if account.currency == "EUR" or account.balance is none %}{{ account.balance|euros }}{% else %}{{ account.balance|round(2)|number }} {{ account.currency }}{% endif %}</strong></li>{% else %}<li class="soft">No account received yet.</li>{% endfor %}</ul>
+    {% elif bank.needs == "lost" %}<p>This connection cannot be repaired. Connect the bank again.</p>
+    {% elif bank.day %}<form class="read-on" method="post" action="{{ money_path }}/settings/powens/connect" data-full><input type="hidden" name="connection" value="{{ bank.id }}"><span class="soft">Read on {{ bank.day|short_date }}. Too old?</span> <button class="quiet">Sign in to {{ bank.name }} again</button></form>{% endif %}
+    <ul>{% for account in bank.accounts %}<li><span>{{ account.name }} <span class="soft">{{ account.type }}</span></span>{% if found is defined %}<select name="bank_{{ account.id }}" form="links" aria-label="Account filled by {{ account.name }}"><option value="">Not copied</option>{% for own in found %}<option value="{{ own.id }}"{% if links.get(account.id, {}).get("account_id") == own.id %} selected{% endif %}>{{ own.name }}</option>{% endfor %}</select>{% endif %}<strong>{% if account.currency == "EUR" or account.balance is none %}{{ account.balance|euros }}{% else %}{{ account.balance|round(2)|number }} {{ account.currency }}{% endif %}</strong></li>{% else %}<li class="soft">No account received yet.</li>{% endfor %}</ul>
     {% else %}{% if not error %}<p class="soft">No bank connected yet.</p>{% endif %}{% endfor %}
-    {% if banks %}<p class="soft">These balances are only shown here for now: they do not change your accounts.</p>{% endif %}
+    {% if banks and found is defined %}<p class="soft">Choose which account each balance fills. Linked accounts are updated when {{ money_name }} starts, and when you read the banks again.</p>
+    <button form="links">Save the links</button>{% endif %}
   </div>
   {% else %}
   <ol class="guide">

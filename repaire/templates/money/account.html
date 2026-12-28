@@ -3,7 +3,7 @@
 {% block main %}
 <div class="page-head"><h1>{{ parts.logo(account.name, account.category) }}{{ account.name }}</h1>{% if account.link %}<a class="button" href="{{ account.link }}" target="_blank" rel="noreferrer">Open the website</a>{% endif %}</div>
 <p class="facts">{{ parts.status(account) }}<span>{{ categories[account.category] }}</span>{% if account.rate is not none %}<span>{{ "%.1f"|format(account.rate) }}% a year expected</span>{% endif %}{% if account.target %}<span>Target: {{ account.target }}</span>{% endif %}</p>
-{% if account.next_step %}<p class="next"><strong>Next step</strong> {{ account.next_step }}{% if account.next_date %}, before {{ account.next_date|short_date }}{% endif %}</p>{% endif %}
+{% if account.next_step %}<p class="next"><strong>Next step</strong> {{ account.next_step }}{% if account.next_date %}, {{ "after" if account.status == "leaving" else "before" }} {{ account.next_date|short_date }}{% endif %}</p>{% endif %}
 {% if account.notes %}<p class="overview notes">{{ account.notes }}</p>{% endif %}
 {% if entries %}
 <dl class="tiles block">

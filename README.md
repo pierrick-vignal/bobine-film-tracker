@@ -121,10 +121,10 @@ It is a first version:
 - A to-do list, with the next step of each account
 - One form to update every account at once. Deposits are typed apart, so they never count as gains
 
-Values are typed by hand for now. The settings can already connect banks through
-[Powens](https://www.powens.com) and show their balances, but these do not update the accounts yet.
-The connection has only been tested against fake answers. The client secret is never saved, and the
-access token stays in `data/settings.json`.
+The settings connect banks through [Powens](https://www.powens.com). Each bank account can fill an
+account of Coffre: its value is updated when the app starts, or on demand, and the transfers are
+counted as deposits, not as gains. The other values are typed by hand. The client secret is never
+saved, and the access token stays in `data/settings.json`.
 
 ## Tests
 

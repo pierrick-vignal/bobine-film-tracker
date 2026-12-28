@@ -24,6 +24,8 @@
 
 {% macro logo(name, category) %}{% set file = name|logo %}{% if file %}<img class="logo" src="{{ file }}" alt="">{% else %}<span class="logo initial {{ category }}" aria-hidden="true">{{ name[0]|upper }}</span>{% endif %}{% endmacro %}
 
+{% macro site(account) %}{% if account.link %}<a class="site" href="{{ account.link }}" target="_blank" rel="noreferrer" title="Open the website of {{ account.name }}" aria-label="Open the website of {{ account.name }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>{% endif %}{% endmacro %}
+
 {% macro map(groups, total) %}
 <div class="map">{% for group in groups %}
   <section class="area {{ group.key }}" style="left:{{ group.x }}%;top:{{ group.y }}%;width:{{ group.w }}%;height:{{ group.h }}%;--part:{{ (group.value / total)|round(4) }}">
@@ -53,7 +55,7 @@
 <div><label for="target">Target</label><input id="target" name="target" value="{{ account.target }}" placeholder="20% of the total"></div>
 <div class="wide"><label for="link">Link</label><input id="link" name="link" type="url" value="{{ account.link }}" placeholder="https://"></div>
 <div><label for="next_step">Next step</label><input id="next_step" name="next_step" value="{{ account.next_step }}"></div>
-<div><label for="next_date">Before</label><input id="next_date" name="next_date" type="date" value="{{ account.next_date or '' }}"></div>
+<div><label for="next_date">Before (after, when leaving)</label><input id="next_date" name="next_date" type="date" value="{{ account.next_date or '' }}"></div>
 <div class="wide"><label for="notes">Notes</label><textarea id="notes" name="notes" rows="3">{{ account.notes }}</textarea></div>
 <label class="wide check"><input type="checkbox" name="automatic"{% if account.automatic %} checked{% endif %}>It invests on its own</label>
 {% endmacro %}

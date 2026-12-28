@@ -121,7 +121,8 @@ def webview(redirect_uri: str, state: str, connection: int | None = None) -> str
 def read_account(account: dict) -> dict:
     # The documentation describes the type both as a code and as an object that holds it.
     kind, balance = account.get("type"), account.get("balance")
-    return {"name": account.get("name") or account.get("original_name") or "Account",
+    return {"id": account["id"], "day": (account.get("last_update") or "")[:10],
+            "name": account.get("name") or account.get("original_name") or "Account",
             "type": (kind.get("name") if isinstance(kind, dict) else kind) or "",
             "balance": balance if isinstance(balance, int | float) else None,
             "currency": (account.get("currency") or {}).get("id") or "EUR"}
@@ -135,10 +136,38 @@ def connections() -> list[dict]:
     return [{"id": bank["id"], "name": (bank.get("connector") or {}).get("name") or "Bank",
              "needs": NEEDS.get(bank.get("state"), "lost"),
              "detail": bank.get("error_message") or "",
+             "day": (bank.get("last_update") or "")[:10],
              "accounts": [read_account(account) for account in accounts
                           if account.get("id_connection") == bank["id"]
                           and not account.get("deleted") and account.get("display") is not False]}
             for bank in banks.get("connections") or []]
+
+
+def sync() -> bool:
+    """Ask Powens to read every bank again. A bank may then ask to approve it on the phone.
+
+    Powens refuses some of these requests, such as minutes after a reading: say if all went well.
+    """
+    accepted = True
+    access = saved()
+    banks = request("GET", "/users/me/connections", access).get("connections") or []
+    for bank in banks:
+        try:
+            request("PUT", f"/users/me/connections/{bank['id']}", access, timeout=120)
+        except PowensError as problem:
+            if problem.status != 409:
+                raise
+            accepted = False
+    return accepted
+
+
+def transfers(account: int, after: str, until: str) -> float:
+    """The money moved into an account, less what was taken out, after a day and until another."""
+    found = request("GET", f"/users/me/accounts/{account}/transactions", saved(), params={
+        "min_date": after, "max_date": until, "limit": 1000}).get("transactions") or []
+    return round(sum(
+        line.get("value") or 0 for line in found
+        if line.get("type") == "transfer" and after < (line.get("date") or "")[:10] <= until), 2)
 
 
 def forget() -> None:

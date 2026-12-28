@@ -23,7 +23,7 @@ LEAST_YIELD = {"top": 13, "high": 9, "fair": 3, "low": -100}
 INCOME = "Income"
 # How each kind of account gets its values.
 SOURCES = [
-    ("Bank and stocks", "Typed by hand until the banks are connected in the settings.",
+    ("Bank and stocks", "Read from the banks linked in the settings, or typed by hand.",
      ("cash", "savings", "stocks")),
     ("Loans and property", "Typed by hand, about once a month.",
      ("p2p", "property")),
@@ -208,12 +208,17 @@ def month(lines: list[dict], found: list[dict]) -> dict:
 
 def to_do(database: sqlite3.Connection, found: list[dict]) -> tuple[list[dict], list[dict]]:
     """What is left to do, the most urgent first, with the next step of each account. Then what
-    is done, the latest first."""
+    is done, the latest first.
+
+    A platform being left gives the money back once its last loan ends: its date is the day from
+    which the step is possible ("after"), not a deadline.
+    """
     named = {account["id"]: account for account in found}
     tasks = [dict(row) | {"account": named.get(row["account_id"])}
              for row in database.execute("SELECT * FROM tasks ORDER BY done_on DESC, id DESC")]
     steps = [{"id": None, "label": account["next_step"], "due": account["next_date"],
-              "account": account} for account in found if account["next_step"]]
+              "after": account["status"] == "leaving", "account": account}
+             for account in found if account["next_step"]]
     left = sorted([task for task in tasks if not task["done_on"]] + steps,
                   key=lambda task: task["due"] or "9999")
     return left, [task for task in tasks if task["done_on"]]

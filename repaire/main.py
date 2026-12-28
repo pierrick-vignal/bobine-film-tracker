@@ -13,7 +13,7 @@ from . import database as db
 from .database import Database
 from .films import enrichment, library, tmdb
 from .films.routes import router as films_router
-from .money import portfolio
+from .money import banks, portfolio
 from .money.routes import router as money_router
 from .web import templates
 
@@ -24,8 +24,10 @@ async def lifespan(_: FastAPI):
     db.backup()
     enrichment.start()
     tmdb.warm_up()
+    banks.start()
     yield
     enrichment.stopping.set()
+    banks.stopping.set()
 
 
 app = FastAPI(title=config.HUB_NAME, lifespan=lifespan, docs_url=None, redoc_url=None)

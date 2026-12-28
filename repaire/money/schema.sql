@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS entries (
     PRIMARY KEY (account_id, day)
 );
 
+-- Which account receives the balance of a bank account read by Powens, and since which day.
+CREATE TABLE IF NOT EXISTS bank_links (
+    bank_account INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL UNIQUE REFERENCES accounts (id) ON DELETE CASCADE,
+    since TEXT
+);
+
 -- A typical month: what comes in (section "Income") and what is spent.
 CREATE TABLE IF NOT EXISTS month_lines (
     id INTEGER PRIMARY KEY,

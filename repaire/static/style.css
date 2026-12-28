@@ -316,6 +316,11 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .money .bar nav + .icon { margin-left: auto; }
 .banks { max-width: 50rem; margin-top: 2rem; }
 .banks li { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-top: 1px solid var(--hair); font-variant-numeric: tabular-nums; }
+.banks li > span { flex: 1; }
+.banks li select { flex: 0 1 19rem; min-width: 0; }
+.banks li strong { min-width: 4.5rem; text-align: right; }
+.banks li { align-items: center; }
+.read-on { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; }
 .banks ul { margin: .5rem 0 1.5rem; padding: 0; list-style: none; }
 .guide { max-width: 50rem; margin: 0 0 1.5rem; padding-left: 1.4rem; list-style: decimal; }
 .guide li { padding: .2rem 0; }
@@ -422,10 +427,16 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .examples { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin-top: 2rem; padding: .6rem 1rem; border: 1px dashed var(--line); border-radius: var(--corner); }
 .examples p { margin: 0; }
 
-.fields.new-task { grid-template-columns: minmax(14rem, 1fr) 12rem auto; }
+.fields.new-task { grid-template-columns: minmax(14rem, 1fr) 14rem 12rem auto; max-width: 74rem; }
 .fields.new-task .wide { grid-column: auto; }
+.fields.new-task select { width: 100%; }
 .tasks { margin: 2rem 0 0; padding: 0; list-style: none; }
 .tasks li { display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) 13rem 5rem; align-items: center; gap: .25rem 1.25rem; min-height: 3.6rem; border-top: 1px solid var(--hair); }
+.platform { display: flex; align-items: center; gap: .5rem; }
+.site { display: grid; flex: none; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: var(--corner); color: var(--soft); }
+.site:hover { background: var(--hover); }
+.site svg { width: 1.15rem; stroke-width: 2.2; }
+.card-head .site { margin-left: auto; }
 .tasks a:has(.logo) { display: flex; align-items: center; gap: .7rem; }
 .tasks li > :last-child { justify-self: end; }
 .tasks .done strong { color: var(--soft); font-weight: 400; text-decoration: line-through; }

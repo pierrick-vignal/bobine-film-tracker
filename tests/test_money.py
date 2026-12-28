@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from repaire import config, database
 from repaire.main import app
-from repaire.money import portfolio, powens
+from repaire.money import banks, portfolio, powens
 from repaire.money import routes as money_routes
 from repaire.money.charts import flow, line_chart, round_steps, tree_map
 
@@ -159,7 +159,11 @@ def test_edit_and_delete(client, base):
     client.post(f"/coffre/accounts/{account_id}", data=ACCOUNT | {
         "status": "leaving", "next_step": "<b>Leave</b>", "next_date": "2020-01-01"})
     listed = client.get("/coffre/todo").text
-    assert "Overdue since 1 Jan 2020" in listed and "&lt;b&gt;Leave" in listed
+    assert "Ready since 1 Jan 2020" in listed and "&lt;b&gt;Leave" in listed
+    client.post(f"/coffre/accounts/{account_id}", data=ACCOUNT | {
+        "status": "leaving", "next_step": "Leave", "next_date": "2099-01-01"})
+    assert "After 1 Jan 2099" in client.get("/coffre/todo").text
+    assert "after 1 Jan 2099" in client.get(f"/coffre/accounts/{account_id}").text
     client.post(f"/coffre/accounts/{account_id}/entries/delete", data={"day": "2026-01-02"})
     assert [point["value"] for point in portfolio.history(base)] == [100]
     client.post(f"/coffre/accounts/{account_id}/delete")
@@ -460,6 +464,78 @@ def test_deleting_the_connections_deletes_them_at_powens_first(client, fake_powe
     assert "/users/me/connections/1" in deleted and deleted[-1] == "/users/me"
 
 
+def test_linked_accounts_follow_the_bank(client, base, fake_powens):
+    def answer(day, savings, cash):
+        return (200, {"accounts": [
+            {"id": 10, "id_connection": 1, "name": "Shares", "type": "market", "balance": savings,
+             "last_update": f"{day} 08:00:00"},
+            {"id": 11, "id_connection": 1, "name": "Cash", "type": "checking", "balance": cash,
+             "last_update": f"{day} 08:00:00"},
+            {"id": 12, "id_connection": 1, "name": "Dollars", "balance": 9,
+             "last_update": f"{day} 08:00:00", "currency": {"id": "USD"}}]})
+
+    fake = fake_powens(**{
+        "/users/me/connections": (200, {"connections": [
+            {"id": 1, "state": None, "connector": {"name": "Northbank"}}]}),
+        "/users/me/accounts": answer("2026-02-01", 1870.5, 260.25),
+        "/users/me/accounts/10/transactions": (200, {"transactions": [
+            {"type": "transfer", "value": 99, "date": "2026-02-01"},  # already in the last entry
+            {"type": "transfer", "value": 40, "date": "2026-02-10"},
+            {"type": "market_order", "value": -40, "date": "2026-02-10"}]})})
+    client.post("/coffre/settings/powens", data=KEYS)
+    shares = add(client, name="Shares", category="stocks")
+    cash = add(client, name="Cash", category="cash")
+    save(client, "2026-01-01", **{f"value_{shares}": "2000", f"value_{cash}": "250"})
+    linked = {"bank_10": shares, "bank_11": cash, "bank_12": ""}
+    assert "Links saved" in client.post("/coffre/settings/links", data=linked).text
+
+    def state():
+        return {account["name"]: (account["value"], account["gain"], account["updated_on"])
+                for account in portfolio.accounts(base)}
+    # The typed values were estimates: correcting them is neither a loss nor a gain.
+    assert state() == {"Shares": (1870.5, 0, "2026-02-01"), "Cash": (260.25, 0, "2026-02-01")}
+    fake.answers["/users/me/accounts"] = answer("2026-03-01", 1960, 220.25)
+    assert "up to date" in client.post("/coffre/settings/powens/read").text
+    assert ("PUT", "/users/me/connections/1") in [call[:2] for call in fake.calls]
+    assert state()["Shares"] == (1960, pytest.approx(49.5), "2026-03-01")
+    assert state()["Cash"] == (220.25, pytest.approx(0), "2026-03-01")
+    # Reading twice on the same day changes nothing, and an older balance is left out.
+    fake.answers["/users/me/connections/1"] = (409, {"code": "conflict"})
+    assert "so soon" in client.post("/coffre/settings/powens/read").text
+    assert state()["Shares"][1] == pytest.approx(49.5)
+    save(client, "2026-03-05", **{f"value_{shares}": "1990"})
+    banks.copy_when_online()
+    assert state()["Shares"][0] == 1990
+    assert "Read the banks again" in client.get("/coffre/update").text
+
+
+def test_a_link_goes_to_one_existing_account(client, base, fake_powens):
+    fake_powens()
+    client.post("/coffre/settings/powens", data=KEYS)
+    account_id = add(client)
+    twice = client.post("/coffre/settings/links",
+                        data={"bank_10": account_id, "bank_11": account_id})
+    assert twice.status_code == 400 and "same account" in twice.text
+    assert client.post("/coffre/settings/links", data={"bank_10": "999"}).status_code == 400
+    assert not banks.links(base)
+    client.post("/coffre/settings/links", data={"bank_10": account_id})
+    assert list(banks.links(base)) == [10]
+    client.post("/coffre/settings/links", data={"bank_11": account_id})  # moved to another one
+    assert list(banks.links(base)) == [11]
+    client.post("/coffre/settings/links", data={"bank_11": ""})
+    assert not banks.links(base)
+    client.post("/coffre/settings/links", data={"bank_10": account_id})
+    client.post("/coffre/settings/powens/forget")
+    assert not banks.links(base)
+
+
+def test_a_bank_that_asks_to_sign_in_is_not_said_up_to_date(client, fake_powens):
+    fake_powens()
+    client.post("/coffre/settings/powens", data=KEYS)
+    page = client.post("/coffre/settings/powens/read").text
+    assert "could not be read" in page and "Sign in to Tradewell" in page
+
+
 def test_settings_survive_simultaneous_reads_and_writes(client):
     with ThreadPoolExecutor(8) as pool:
         saves = [pool.submit(config.save_setting, f"name{rank}", "x" * 5000) for rank in range(40)]
@@ -507,6 +583,19 @@ def test_a_real_value_replaces_the_example_of_the_same_day(client, base):
     client.post("/coffre/examples/delete")
     assert "invented examples" not in client.get("/coffre/accounts").text
     assert [point["value"] for point in portfolio.history(base)] == [95]
+
+
+def test_each_platform_leads_to_its_website(client, base):
+    account = add(client, next_step="Ask for a refund")
+    save(client, "2026-01-01", **{f"value_{account}": "10"})
+    for path in ("/todo", "/accounts", "/update"):
+        assert '<a class="site" href="https://example.com" target="_blank"' in client.get(
+            f"/coffre{path}").text
+    client.post("/coffre/todo", data={"label": "Turn on the e-mails", "platform": account})
+    assert client.get("/coffre/todo").text.count('class="site"') == 2
+    assert client.post("/coffre/todo", data={"label": "x", "platform": "99"}).status_code == 400
+    client.post(f"/coffre/accounts/{account}", data=ACCOUNT | {"link": ""})
+    assert 'class="site"' not in client.get("/coffre/todo").text
 
 
 def test_tasks_and_next_steps_share_one_list(client, base):
