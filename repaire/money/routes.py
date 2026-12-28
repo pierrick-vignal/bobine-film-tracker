@@ -179,15 +179,14 @@ def delete_examples(database: Database):
 
 @router.get("/todo")
 def show_tasks(request: Request, database: Database):
-    found = portfolio.accounts(database)
-    left, done = portfolio.to_do(database, found)
-    return page(request, "todo", "todo", left=left, done=done,
-                found=sorted(found, key=lambda account: account["name"].lower()))
+    left, done = portfolio.to_do(database, portfolio.accounts(database))
+    return page(request, "todo", "todo", left=left, done=done)
 
 
 @router.post("/todo")
 def add_task(database: Database, label: Annotated[str, Form()] = "",
              due: Annotated[str, Form()] = "", platform: Annotated[str, Form()] = ""):
+    """The page has no form for it: an assistant or a script adds the tasks."""
     if not label.strip():
         raise HTTPException(400, "Write what there is to do.")
     known = {str(account["id"]): account["id"] for account in portfolio.accounts(database)}

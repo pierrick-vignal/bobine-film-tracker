@@ -35,12 +35,6 @@
 {% endmacro %}
 {% block main %}
 <h1>To do</h1>
-<form method="post" action="{{ money_path }}/todo" class="fields new-task">
-  <div class="wide"><label for="label">New task</label><input id="label" name="label" autocomplete="off" required></div>
-  <div><label for="platform">Platform (optional)</label><select id="platform" name="platform"><option value="">None</option>{% for account in found %}<option value="{{ account.id }}">{{ account.name }}</option>{% endfor %}</select></div>
-  <div><label for="due">Check on (optional)</label><input id="due" name="due" type="date"></div>
-  <button>Add</button>
-</form>
 {% if left %}<ul class="tasks">{% for task in left %}{{ item(task) }}{% endfor %}</ul>
 {% else %}<p class="empty-chart">Nothing to do. The next step written on an account also appears here.</p>{% endif %}
 {% if done %}<details class="block edit" id="done"><summary>Done ({{ done|length }})</summary><ul class="tasks">{% for task in done %}{{ item(task) }}{% endfor %}</ul></details>{% endif %}

@@ -427,9 +427,6 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .examples { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin-top: 2rem; padding: .6rem 1rem; border: 1px dashed var(--line); border-radius: var(--corner); }
 .examples p { margin: 0; }
 
-.fields.new-task { grid-template-columns: minmax(14rem, 1fr) 14rem 12rem auto; max-width: 74rem; }
-.fields.new-task .wide { grid-column: auto; }
-.fields.new-task select { width: 100%; }
 .tasks { margin: 2rem 0 0; padding: 0; list-style: none; }
 /* The whole row opens the task: its summary covers the row, under the links. */
 .tasks li { position: relative; display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) 13rem 1.5rem; align-items: center; gap: 0 1.25rem; padding: .7rem 0; border-top: 1px solid var(--hair); }
@@ -533,7 +530,6 @@ input[type=date] { color-scheme: dark; }
   .flow-list { display: block; }
   .accounts :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(6), :nth-child(7)) { display: none; }
   .cards { grid-template-columns: minmax(0, 1fr); }
-  .fields.new-task { grid-template-columns: minmax(0, 1fr); }
   .tasks li { grid-template-columns: auto minmax(0, 1fr) 1.5rem; row-gap: .4rem; padding-block: 1rem; }
   .tasks li > form, .tasks li::after { align-self: start; }
   .tasks li::after { margin-top: .5rem; }
