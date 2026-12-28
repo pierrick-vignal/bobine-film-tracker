@@ -22,16 +22,17 @@
 </figure>
 {% endmacro %}
 
-{% macro logo(name, category) %}{% set file = name|logo %}{% if file %}<img class="logo" src="{{ file }}" alt="">{% else %}<span class="logo initial {{ category }}" aria-hidden="true">{{ name[0]|upper }}</span>{% endif %}{% endmacro %}
+{# The logo of a platform opens its website. #}
+{% macro picture(account) %}{% set file = account.name|logo %}{% if file %}<img class="logo" src="{{ file }}" alt="">{% else %}<span class="logo initial {{ account.category }}" aria-hidden="true">{{ account.name[0]|upper }}</span>{% endif %}{% endmacro %}
 
-{% macro site(account) %}{% if account.link %}<a class="site" href="{{ account.link }}" target="_blank" rel="noreferrer" title="Open the website of {{ account.name }}" aria-label="Open the website of {{ account.name }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>{% endif %}{% endmacro %}
+{% macro logo(account) %}{% if account.link %}<a class="site" href="{{ account.link }}" target="_blank" rel="noreferrer" title="Open the website of {{ account.name }}" aria-label="Open the website of {{ account.name }}">{{ picture(account) }}</a>{% else %}{{ picture(account) }}{% endif %}{% endmacro %}
 
 {% macro map(groups, total) %}
 <div class="map">{% for group in groups %}
   <section class="area {{ group.key }}" style="left:{{ group.x }}%;top:{{ group.y }}%;width:{{ group.w }}%;height:{{ group.h }}%;--part:{{ (group.value / total)|round(4) }}">
     <h3 title="{{ group.label }} {{ group.value|euros }}">{% if group.w > 5 %}{{ group.label }} <span>{{ group.value|euros }}</span>{% endif %}</h3>
     <div>{% for tile in group.tiles %}
-      <a class="cell" href="{{ link(tile.id) }}" style="left:{{ tile.x }}%;top:{{ tile.y }}%;width:{{ tile.w }}%;height:{{ tile.h }}%" title="{{ tile.name }}: {{ tile.value|euros }}, {{ "%.1f"|format(tile.value / total * 100) }}% of the total"><span class="cell-in">{{ logo(tile.name, tile.category) }}<span class="cell-text"><strong>{{ tile.name }}</strong><span class="amount">{{ tile.value|euros }}</span></span></span></a>{% endfor %}
+      <div class="cell" style="left:{{ tile.x }}%;top:{{ tile.y }}%;width:{{ tile.w }}%;height:{{ tile.h }}%"><div class="cell-in">{{ logo(tile) }}<a class="whole" href="{{ link(tile.id) }}" title="{{ tile.name }}: {{ tile.value|euros }}, {{ "%.1f"|format(tile.value / total * 100) }}% of the total" aria-label="{{ tile.name }}, {{ tile.value|euros }}"><span class="cell-text"><strong>{{ tile.name }}</strong><span class="amount">{{ tile.value|euros }}</span></span></a></div></div>{% endfor %}
     </div>
   </section>{% endfor %}
 </div>
@@ -59,3 +60,6 @@
 <div class="wide"><label for="notes">Notes</label><textarea id="notes" name="notes" rows="3">{{ account.notes }}</textarea></div>
 <label class="wide check"><input type="checkbox" name="automatic"{% if account.automatic %} checked{% endif %}>It invests on its own</label>
 {% endmacro %}
+{% macro days(task, today) -%}
+{% for date, coming, come in ((task.check, "Check on", "To check since"), (task.after, "After", "Ready since")) if date %}<span class="day{% if date <= today %} ready{% endif %}">{{ come if date <= today else coming }} {{ date|short_date }}</span>{% endfor %}
+{%- endmacro %}

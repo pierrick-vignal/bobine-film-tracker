@@ -186,7 +186,7 @@ def show_tasks(request: Request, database: Database):
 @router.post("/todo")
 def add_task(database: Database, label: Annotated[str, Form()] = "",
              due: Annotated[str, Form()] = "", platform: Annotated[str, Form()] = ""):
-    """The page has no form for it: an assistant or a script adds the tasks."""
+    """The pages only show the tasks: an assistant or a script adds, describes and deletes them."""
     if not label.strip():
         raise HTTPException(400, "Write what there is to do.")
     known = {str(account["id"]): account["id"] for account in portfolio.accounts(database)}
@@ -290,7 +290,9 @@ def show_account(request: Request, database: Database, account: ExistingAccount)
     points = portfolio.history(database, account["id"])
     entries = database.execute(
         "SELECT * FROM entries WHERE account_id = ? ORDER BY day DESC", (account["id"],)).fetchall()
+    left, _ = portfolio.to_do(database, [account])
     return page(request, "account", "accounts", account=account, chart=line_chart(points),
+                tasks=[task for task in left if task["account"]],
                 entries=entries, yearly=portfolio.yearly_return(database, account["id"]),
                 shares=banks.held(database, account["id"]),
                 examples=any(entry["example"] for entry in entries))

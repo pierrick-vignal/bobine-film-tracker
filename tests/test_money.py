@@ -163,7 +163,7 @@ def test_edit_and_delete(client, base):
     client.post(f"/coffre/accounts/{account_id}", data=ACCOUNT | {
         "status": "leaving", "next_step": "Leave", "next_date": "2099-01-01"})
     assert "After 1 Jan 2099" in client.get("/coffre/todo").text
-    assert "after 1 Jan 2099" in client.get(f"/coffre/accounts/{account_id}").text
+    assert "After 1 Jan 2099" in client.get(f"/coffre/accounts/{account_id}").text
     client.post(f"/coffre/accounts/{account_id}/entries/delete", data={"day": "2026-01-02"})
     assert [point["value"] for point in portfolio.history(base)] == [100]
     client.post(f"/coffre/accounts/{account_id}/delete")
@@ -691,7 +691,10 @@ def test_details_of_a_task(client, base):
     client.post(f"/coffre/accounts/{account}/step/details", data={
         "stage": "Message sent", "upcoming": " Read the answer "})
     page = client.get("/coffre/todo").text
-    assert ">Read the answer<" in page and "Two &lt;b&gt;banks" in page
+    assert ">Read the answer<" in page and f'/coffre/accounts/{account}#todo"' in page
+    assert "textarea" not in page  # the list only shows the tasks
+    page = client.get(f"/coffre/accounts/{account}").text
+    assert '<dd>Message sent' in page and "Compare fees" not in page  # a task without platform
     client.post(f"/coffre/accounts/{account}/step/done", data={"step": "Ask for a refund"})
     assert known()["Ask for a refund"]["stage"] == "Message sent"  # kept once done
     client.post(f"/coffre/todo/{task_id}/details", data={"notes": " "})

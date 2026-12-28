@@ -1,10 +1,19 @@
 {% extends "money/layout.html" %}
 {% block title %}{{ account.name }} – {{ money_name }}{% endblock %}
 {% block main %}
-<div class="page-head"><h1>{{ parts.logo(account.name, account.category) }}{{ account.name }}</h1>{% if account.link %}<a class="button" href="{{ account.link }}" target="_blank" rel="noreferrer">Open the website</a>{% endif %}</div>
+<div class="page-head"><h1>{{ parts.logo(account) }}{{ account.name }}</h1></div>
 <p class="facts">{{ parts.status(account) }}<span>{{ categories[account.category] }}</span>{% if account.rate is not none %}<span>{{ "%.1f"|format(account.rate) }}% a year expected</span>{% endif %}{% if account.target %}<span>Target: {{ account.target }}</span>{% endif %}</p>
-{% if account.next_step %}<p class="next"><strong>Next step</strong> {{ account.next_step }}{% if account.next_date %}, after {{ account.next_date|short_date }}{% endif %}</p>{% endif %}
 {% if account.notes %}<p class="overview notes">{{ account.notes }}</p>{% endif %}
+{% if tasks %}<section class="block steps" id="todo">
+  <h2>To do</h2>
+  {% for task in tasks %}
+  <article>
+    <h3>{{ task.label }}</h3>
+    <p class="soft">{{ parts.days(task, today) }}</p>
+    {% if task.details %}<dl>{% for title, text in (("Current step", task.details.stage), ("Next action", task.details.upcoming), ("Notes", task.details.notes)) if text %}<div{% if title == "Notes" %} class="wide"{% endif %}><dt>{{ title }}</dt><dd>{{ text }}</dd></div>{% endfor %}</dl>{% endif %}
+  </article>
+  {% endfor %}
+</section>{% endif %}
 {% if entries %}
 <dl class="tiles block">
   {{ parts.tile(account.value|euros, "value", "on %s"|format(account.updated_on|short_date)) }}
