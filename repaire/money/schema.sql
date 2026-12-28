@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS month_lines (
     amount REAL NOT NULL
 );
 
--- Things to do. The next step of an account is stored with it, and comes here once done.
+-- Things to do, with the day to check them. The next step of an account is stored with it, and
+-- comes here once done.
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY,
     label TEXT NOT NULL,
@@ -61,12 +62,14 @@ CREATE TABLE IF NOT EXISTS tasks (
     account_id INTEGER REFERENCES accounts (id) ON DELETE CASCADE
 );
 
--- What is known about a task, or about the next step of an account.
+-- What is known about a task, or about the next step of an account. A step also has a day to
+-- check it, such as when a withdrawal should have arrived.
 CREATE TABLE IF NOT EXISTS details (
     task_id INTEGER UNIQUE REFERENCES tasks (id) ON DELETE CASCADE,
     account_id INTEGER UNIQUE REFERENCES accounts (id) ON DELETE CASCADE,
     stage TEXT NOT NULL,
     upcoming TEXT NOT NULL,
     notes TEXT NOT NULL,
+    check_on TEXT,
     CHECK ((task_id IS NULL) <> (account_id IS NULL))
 );

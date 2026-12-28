@@ -198,31 +198,39 @@ def add_task(database: Database, label: Annotated[str, Form()] = "",
     return back_to("/todo")
 
 
-def save_details(database: Database, column: str, owner: int, stage: str, upcoming: str,
-                 notes: str) -> None:
-    """Where a task or a next step stands. Nothing is kept once the three texts are empty."""
-    texts = [text.strip() for text in (stage, upcoming, notes)]
-    database.execute(f"DELETE FROM details WHERE {column} = ?", (owner,))
-    if any(texts):
+def details_form(stage: Annotated[str, Form()] = "", upcoming: Annotated[str, Form()] = "",
+                 notes: Annotated[str, Form()] = "", check_on: Annotated[str, Form()] = "") -> dict:
+    return {"stage": stage.strip(), "upcoming": upcoming.strip(), "notes": notes.strip(),
+            "check_on": any_day(check_on)}
+
+
+DetailsForm = Annotated[dict, Depends(details_form)]
+
+
+def save_details(database: Database, details: dict, task: int | None = None,
+                 account: int | None = None) -> None:
+    """Where a task or a next step stands. Nothing is kept once everything is empty."""
+    owner = {"task": task, "account": account}
+    database.execute("DELETE FROM details WHERE task_id = :task OR account_id = :account", owner)
+    if any(details.values()):
         database.execute(
-            f"INSERT INTO details ({column}, stage, upcoming, notes) VALUES (?, ?, ?, ?)",
-            (owner, *texts))
+            """INSERT INTO details (task_id, account_id, stage, upcoming, notes, check_on)
+               VALUES (:task, :account, :stage, :upcoming, :notes, :check_on)""", owner | details)
 
 
 @router.post("/todo/{task_id}/details")
-def describe_task(database: Database, task_id: int, stage: Annotated[str, Form()] = "",
-                  upcoming: Annotated[str, Form()] = "", notes: Annotated[str, Form()] = ""):
-    if not database.execute("SELECT 1 FROM tasks WHERE id = ?", (task_id,)).fetchone():
+def describe_task(database: Database, task_id: int, details: DetailsForm):
+    changed = database.execute("UPDATE tasks SET due = ? WHERE id = ?",
+                               (details["check_on"], task_id))
+    if not changed.rowcount:
         raise HTTPException(404, "This task does not exist.")
-    save_details(database, "task_id", task_id, stage, upcoming, notes)
+    save_details(database, details | {"check_on": None}, task=task_id)
     return back_to("/todo")
 
 
 @router.post("/accounts/{account_id}/step/details")
-def describe_step(database: Database, account: ExistingAccount,
-                  stage: Annotated[str, Form()] = "", upcoming: Annotated[str, Form()] = "",
-                  notes: Annotated[str, Form()] = ""):
-    save_details(database, "account_id", account["id"], stage, upcoming, notes)
+def describe_step(database: Database, account: ExistingAccount, details: DetailsForm):
+    save_details(database, details, account=account["id"])
     return back_to("/todo")
 
 

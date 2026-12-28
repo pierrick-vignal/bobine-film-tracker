@@ -431,28 +431,36 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .fields.new-task .wide { grid-column: auto; }
 .fields.new-task select { width: 100%; }
 .tasks { margin: 2rem 0 0; padding: 0; list-style: none; }
-.tasks li { display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) 13rem 5rem; align-items: center; gap: .25rem 1.25rem; min-height: 3.6rem; border-top: 1px solid var(--hair); }
+/* The whole row opens the task: its summary covers the row, under the links. */
+.tasks li { position: relative; display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) 13rem 1.5rem; align-items: center; gap: 0 1.25rem; padding: .7rem 0; border-top: 1px solid var(--hair); }
+.tasks li:has(> details > summary:hover) > details strong { text-decoration: underline; }
+.tasks > li > form, .platform > a, .about { position: relative; z-index: 1; }
 .platform { display: flex; align-items: center; gap: .5rem; }
 .site { display: grid; flex: none; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: var(--corner); color: var(--soft); }
 .site:hover { background: var(--hover); }
 .site svg { width: 1.15rem; stroke-width: 2.2; }
 .card-head .site { margin-left: auto; }
 .tasks a:has(.logo) { display: flex; align-items: center; gap: .7rem; }
-.tasks li > :last-child { justify-self: end; }
-.tasks details { padding: .7rem 0; }
-.tasks li:has(> details[open]) { align-items: start; }
-.tasks li:has(> details[open]) > :not(details) { margin-top: .7rem; }
-.tasks summary { position: relative; padding-left: 1.2rem; list-style: none; }
+.tasks summary { list-style: none; }
 .tasks summary::-webkit-details-marker { display: none; }
-.tasks summary::before { content: ""; position: absolute; top: .45em; left: 0; border: .35em solid transparent; border-left-color: var(--soft); border-right: 0; }
-.tasks [open] > summary::before { rotate: 90deg; }
-.tasks summary:hover strong { text-decoration: underline; }
-.tasks summary .soft { display: block; }
-.tasks [open] > summary .soft { display: none; }
-.tasks details form { display: grid; gap: .9rem; margin: 1rem 0 .5rem 1.2rem; }
-.tasks details label { font-weight: 600; }
-.tasks textarea { display: block; width: 100%; margin-top: .3rem; font-weight: 400; field-sizing: content; }
-.tasks details button { justify-self: start; }
+.tasks summary :is(strong, span) { display: block; }
+.tasks li > details > summary::before { content: ""; position: absolute; inset: 0; }
+.tasks li::after { content: ""; grid-area: 1 / -2; justify-self: center; width: .55rem; height: .55rem; border: solid var(--soft); border-width: 0 2px 2px 0; translate: 0 -.15rem; rotate: 45deg; }
+.tasks li:has(> details[open])::after { translate: 0 .15rem; rotate: 225deg; }
+.tasks summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tasks li > details[open] > summary span, .tasks li:not(:has(> details[open])) > .about, .about:has(> details[open]) > dl { display: none; }
+.about { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; max-width: 60rem; padding: 1.25rem 0 1rem; }
+.about > :is(dl, form:not(:last-child), details[open]) { flex: 1 0 100%; }
+.about dl, .about form:has(label) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 2.5rem; margin: 0; }
+.about .wide { grid-column: 1 / -1; }
+.about :is(dt, label) { color: var(--soft); font-size: .93rem; }
+.about dd { margin: .2rem 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.about :is(textarea, input) { display: block; width: 100%; margin-top: .35rem; color: var(--ink); font-size: 1rem; }
+.about textarea { field-sizing: content; }
+.about form:has(label) button { place-self: end start; }
+.about :is(summary, a, .quiet) { padding: 0; color: var(--soft); text-decoration: underline; }
+.about :is(summary, a, .quiet):hover { color: var(--ink); }
+.about [open] > summary { margin-bottom: 1rem; }
 .tasks .done strong { color: var(--soft); font-weight: 400; text-decoration: line-through; }
 .ready { color: var(--ink); font-weight: 700; }
 .tick { width: 1.7rem; height: 1.7rem; min-height: 0; padding: 0; border: 2px solid var(--soft); border-radius: .3rem; background: none; color: var(--on-slice); font-size: 1.1rem; line-height: 1; }
@@ -526,9 +534,12 @@ input[type=date] { color-scheme: dark; }
   .accounts :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(6), :nth-child(7)) { display: none; }
   .cards { grid-template-columns: minmax(0, 1fr); }
   .fields.new-task { grid-template-columns: minmax(0, 1fr); }
-  .tasks li { grid-template-columns: auto minmax(0, 1fr) auto; padding: .7rem 0; }
-  .tasks li > :nth-child(n + 3):not(:last-child) { grid-column: 2; }
-  .tasks li > :last-child { grid-column: 3; grid-row: 1; }
+  .tasks li { grid-template-columns: auto minmax(0, 1fr) 1.5rem; row-gap: .4rem; padding-block: 1rem; }
+  .tasks li > form, .tasks li::after { align-self: start; }
+  .tasks li::after { margin-top: .5rem; }
+  .tasks li > :nth-child(n + 3) { grid-column: 2; }
+  .tasks li > span:empty { display: none; }
+  .about dl, .about form:has(label) { grid-template-columns: minmax(0, 1fr); }
   .plot, .dates { margin-left: 4.75rem; }
   .dates span:nth-child(even):not(:last-child) { display: none; }
   .money .bar nav a { padding: .45rem 1.9rem .45rem .7rem; }
