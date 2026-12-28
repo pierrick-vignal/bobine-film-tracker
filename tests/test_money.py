@@ -1,3 +1,5 @@
+import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from inspect import iscoroutinefunction
@@ -304,8 +306,11 @@ def test_only_the_logos_of_the_folder_are_served(client, tmp_path):
     folder.mkdir()
     (folder / "northlend.png").write_bytes(b"picture")
     add(client, name="Northlend · Savings")
-    assert '<img class="logo" src="/coffre/logos/northlend.png"' in client.get(
-        "/coffre/accounts").text
+    address = re.compile(r'<img class="logo" src="(/coffre/logos/northlend\.png\?v=\d+)"')
+    before = address.search(client.get("/coffre/accounts").text)[1]
+    assert client.get(before).content == b"picture"
+    os.utime(folder / "northlend.png", (1, 1))
+    assert address.search(client.get("/coffre/accounts").text)[1] != before
     assert client.get("/coffre/logos/northlend.png").content == b"picture"
     for name in ("other.png", "..%2Frepaire.db", "..%5Crepaire.db"):
         assert client.get(f"/coffre/logos/{name}").status_code == 404
