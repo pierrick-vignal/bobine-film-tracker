@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from repaire import config, database
 from repaire.main import app
-from repaire.money import banks, portfolio, powens
+from repaire.money import banks, portfolio, powens, prices
 from repaire.money import routes as money_routes
 from repaire.money.charts import flow, line_chart, round_steps, tree_map
 
@@ -504,9 +504,62 @@ def test_linked_accounts_follow_the_bank(client, base, fake_powens):
     assert "refused to read" in client.post("/coffre/settings/powens/read").text
     assert state()["Shares"][1] == pytest.approx(49.5)
     save(client, "2026-03-05", **{f"value_{shares}": "1990"})
-    banks.copy_when_online()
+    assert banks.refresh()
     assert state()["Shares"][0] == 1990
     assert "Read the banks again" in client.get("/coffre/update").text
+
+
+def test_shares_follow_their_price_between_two_readings(client, base, fake_powens, monkeypatch):
+    def read(day, balance):
+        return (200, {"accounts": [{"id": 10, "id_connection": 1, "name": "Shares",
+                                    "balance": balance, "last_update": f"{day} 08:00:00"}]})
+
+    share = {"code_type": "ISIN", "label": "World fund", "code": "XX0000000001",
+             "quantity": 10, "unitvalue": 100}
+    fake = fake_powens(**{
+        "/users/me/accounts": read("2026-02-01", 1050),
+        "/users/me/accounts/10/investments": (200, {"investments": [
+            share, share | {"code": "XX0000000002", "label": "Unpriced", "unitvalue": 5},
+            share | {"code_type": "UNKNOWN"}]}),
+        "/users/me/accounts/10/transactions": (200, {"transactions": [
+            {"type": "transfer", "value": 40, "date": "2026-02-02"}]})})
+    known = {"XX0000000001": ("2026-02-03", 110)}
+    monkeypatch.setattr(prices, "latest", known.get)
+    client.post("/coffre/settings/powens", data=KEYS)
+    shares = add(client, name="Shares", category="stocks")
+    client.post("/coffre/settings/links", data={"bank_10": shares})
+
+    def state():
+        [account] = portfolio.accounts(base)
+        return account["value"], account["gain"], account["updated_on"]
+    assert state() == (1050, None, "2026-02-01")
+    assert banks.refresh()
+    assert state() == (1150, 100, "2026-02-03")  # 10 x 110, and 10 x 5 at the old price
+    page = client.get(f"/coffre/accounts/{shares}").text
+    assert "World fund" in page and "€110.00" in page and "1 Feb 2026" in page
+    known["XX0000000001"] = ("2026-02-04", 11)  # a split: the number of shares is out of date
+    assert banks.refresh()
+    assert state() == (1150, 100, "2026-02-03")
+    # The next reading counts the transfer made before the last estimate.
+    fake.answers["/users/me/accounts"] = read("2026-02-05", 1200)
+    assert banks.refresh()
+    assert state() == (1200, 110, "2026-02-05")
+
+
+@pytest.mark.parametrize("answers, expected", [
+    ([[{"isin": "XX1", "instrumentId": 7}],
+      {"series": {"history": {"data": [[1770000000000, 9]]},
+                  "intraday": {"data": [[1770100000000, 9.5]]}}}], 9.5),
+    ([[{"isin": "OTHER", "instrumentId": 7}]], None),
+    ([[{"isin": "XX1", "instrumentId": 7}], {"series": {"history": None}}], None),
+    ([[{"isin": "XX1", "instrumentId": 7}], {"info": "closed"}], None),
+    (["<html>"], None),
+])
+def test_a_price_is_read_or_left_out(monkeypatch, answers, expected):
+    waiting = iter(answers)
+    monkeypatch.setattr(prices, "ask", lambda *_, **__: next(waiting))
+    found = prices.latest("XX1")
+    assert (found and found[1]) == expected
 
 
 def test_a_link_goes_to_one_existing_account(client, base, fake_powens):

@@ -9,7 +9,7 @@
   <h2 id="powens">Bank connections</h2>
   <p>Powens signs in to the banks and reads the balances. Its sandbox is free, for up to 50 connections.</p>
   {% if saved %}
-  <form method="post" action="{{ money_path }}/settings/powens/connect" data-full><button>Connect a bank</button></form>
+  <form method="post" action="{{ money_path }}/settings/powens/connect" data-full><button>Connect a bank</button> <button class="quiet" name="savings" value="true">Connect savings accounts</button></form>
   {% if banks %}<form method="post" action="{{ money_path }}/settings/powens/read" data-full><button class="quiet">Read the banks again</button></form>{% endif %}
   <form id="links" method="post" action="{{ money_path }}/settings/links" data-full></form>
   <div class="banks">
@@ -22,7 +22,7 @@
     {% elif bank.day %}<form class="read-on" method="post" action="{{ money_path }}/settings/powens/connect" data-full><input type="hidden" name="connection" value="{{ bank.id }}"><span class="soft">Read on {{ bank.day|short_date }}. Too old?</span> <button class="quiet">Sign in to {{ bank.name }} again</button></form>{% endif %}
     <ul>{% for account in bank.accounts %}<li><span>{{ account.name }} <span class="soft">{{ account.type }}</span></span>{% if found is defined %}<select name="bank_{{ account.id }}" form="links" aria-label="Account filled by {{ account.name }}"><option value="">Not copied</option>{% for own in found %}<option value="{{ own.id }}"{% if links.get(account.id, {}).get("account_id") == own.id %} selected{% endif %}>{{ own.name }}</option>{% endfor %}</select>{% endif %}<strong>{% if account.currency == "EUR" or account.balance is none %}{{ account.balance|euros }}{% else %}{{ account.balance|round(2)|number }} {{ account.currency }}{% endif %}</strong></li>{% else %}<li class="soft">No account received yet.</li>{% endfor %}</ul>
     {% else %}{% if not error %}<p class="soft">No bank connected yet.</p>{% endif %}{% endfor %}
-    {% if banks and found is defined %}<p class="soft">Choose which account each balance fills. Linked accounts are updated when {{ money_name }} starts, and when you read the banks again.</p>
+    {% if banks and found is defined %}<p class="soft">Choose which account each balance fills. Linked accounts are updated several times a day. Between two readings, shares follow the price of the day.</p>
     <button form="links">Save the links</button>{% endif %}
   </div>
   {% else %}

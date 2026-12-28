@@ -16,6 +16,15 @@
 {{ parts.examples_notice() }}
 {% if chart %}<section class="block">{{ parts.line(chart, account.name) }}</section>{% endif %}
 
+{% if shares %}<section class="block">
+  <h2>Shares</h2>
+  <p class="soft">The number of shares was read on {{ shares[0].read_at[:10]|short_date }}. Their price follows the market several times a day.</p>
+  <table class="entries">
+    <thead><tr><th>Name</th><th>Shares</th><th>Price</th><th>Value</th></tr></thead>
+    <tbody>{% for share in shares %}<tr><th scope="row">{{ share.label }}</th><td>{{ "%.3f"|format(share.quantity) }}</td><td>€{{ "%.2f"|format(share.price) }}</td><td>{{ share.value|euros }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>{% endif %}
+
 <section class="block">
   <h2>New value</h2>
   <form method="post" action="{{ parts.link(account.id) }}/entries" class="fields" data-full>{{ parts.entry_fields(account) }}<button>Save the value</button></form>

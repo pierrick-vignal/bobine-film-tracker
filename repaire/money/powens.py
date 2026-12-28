@@ -101,8 +101,12 @@ def save_keys(domain: str, client_id: str, secret: str) -> None:
         "domain": domain, "client_id": client_id, "user": user, "token": token})
 
 
-def webview(redirect_uri: str, state: str, connection: int | None = None) -> str:
-    """Address of the Powens page where a bank is chosen, or signed in to again."""
+def webview(redirect_uri: str, state: str, connection: int | None = None,
+            savings: bool = False) -> str:
+    """Address of the Powens page where a bank is chosen, or signed in to again.
+
+    Many banks open their current accounts only. Their savings need a second connection.
+    """
     access = saved()
     code = request("GET", "/auth/token/code", access, params={"type": "singleAccess"}).get("code")
     if not code:
@@ -111,7 +115,7 @@ def webview(redirect_uri: str, state: str, connection: int | None = None) -> str
               "redirect_uri": redirect_uri, "code": code, "state": state}
     if connection is None:
         # Without it, Powens leaves out the savings, investment and employee savings sites.
-        fields["connector_capabilities"] = "bank,bankwealth"
+        fields["connector_capabilities"] = "bankwealth" if savings else "bank,bankwealth"
     else:
         fields["connection_id"] = connection
     page = "connect" if connection is None else "reconnect"
@@ -121,7 +125,8 @@ def webview(redirect_uri: str, state: str, connection: int | None = None) -> str
 def read_account(account: dict) -> dict:
     # The documentation describes the type both as a code and as an object that holds it.
     kind, balance = account.get("type"), account.get("balance")
-    return {"id": account["id"], "day": (account.get("last_update") or "")[:10],
+    read_at = account.get("last_update") or ""
+    return {"id": account["id"], "read_at": read_at, "day": read_at[:10],
             "name": account.get("name") or account.get("original_name") or "Account",
             "type": (kind.get("name") if isinstance(kind, dict) else kind) or "",
             "balance": balance if isinstance(balance, int | float) else None,
@@ -168,6 +173,16 @@ def transfers(account: int, after: str, until: str) -> float:
     return round(sum(
         line.get("value") or 0 for line in found
         if line.get("type") == "transfer" and after < (line.get("date") or "")[:10] <= until), 2)
+
+
+def holdings(account: int) -> list[dict]:
+    """The shares and funds of an account, with the price they had at the last reading."""
+    found = request("GET", f"/users/me/accounts/{account}/investments", saved())
+    return [{"isin": line["code"], "label": line.get("label") or line["code"],
+             "quantity": line["quantity"], "price": line["unitvalue"]}
+            for line in found.get("investments") or []
+            if line.get("code_type") == "ISIN" and line.get("quantity") and line.get("unitvalue")
+            and not line.get("deleted")]
 
 
 def forget() -> None:

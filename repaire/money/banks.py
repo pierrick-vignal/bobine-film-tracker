@@ -1,4 +1,8 @@
-"""Copy the balances read by Powens to the accounts they are linked to."""
+"""Copy the balances read by Powens to the accounts they are linked to.
+
+Some banks are only read when the user signs in. Between two readings, the shares keep their number
+and follow the price of the day.
+"""
 
 import logging
 import sqlite3
@@ -7,9 +11,10 @@ from contextlib import closing
 from datetime import date
 
 from .. import database as db
-from . import portfolio, powens
+from . import portfolio, powens, prices
 
-TRIES, PAUSE = 5, 60  # when Windows starts, the network may come a little later
+EVERY, RETRY = 6 * 3600, 300  # seconds; when Windows starts, the network may come later
+LIKELY = (0.7, 1.4)  # a price that moves more than this is a split or a mistake
 stopping = threading.Event()
 
 
@@ -32,25 +37,40 @@ def link(database: sqlite3.Connection, chosen: dict[int, int | None]) -> None:
                 "INSERT INTO bank_links (bank_account, account_id) VALUES (?, ?)", (bank, account))
 
 
-def money_added(database: sqlite3.Connection, link: dict, category: str, bank: dict) -> float:
-    """What was paid in since the last entry, which must not count as a gain.
+def held(database: sqlite3.Connection, account_id: int) -> list[dict]:
+    """The shares of an account that is linked, the largest first."""
+    return [dict(row) for row in database.execute(
+        """SELECT holdings.*, quantity * price AS value, read_at FROM holdings
+           JOIN bank_links USING (account_id) WHERE account_id = ? ORDER BY value DESC""",
+        (account_id,))]
+
+
+def money_added(database: sqlite3.Connection, link: dict, category: str,
+                bank: dict) -> float | None:
+    """What was paid in since the last reading, which must not count as a gain.
 
     On the first reading, the value typed before was an estimate: the difference is a correction.
     In cash, everything that moves is money paid in or spent. Elsewhere Powens lists the transfers,
-    by day: one made on the day of the last entry, after it, is missed.
+    by day: one made on the day of the last reading, after it, is missed.
     """
     before = database.execute(
-        "SELECT day, value FROM entries WHERE account_id = ? AND day < ? ORDER BY day DESC LIMIT 1",
+        "SELECT value FROM entries WHERE account_id = ? AND day < ? ORDER BY day DESC LIMIT 1",
         (link["account_id"], bank["day"])).fetchone()
     if before is None:
         return 0
     if link["since"] in (None, bank["day"]) or category == "cash":
         return round(bank["balance"] - before["value"], 2)
-    return powens.transfers(bank["id"], before["day"], bank["day"])
+    last = link["read_at"][:10]
+    if last == bank["day"]:
+        return None  # already counted by the first reading of the day
+    typed, = database.execute(
+        "SELECT total(added) FROM entries WHERE account_id = ? AND day > ? AND day < ?",
+        (link["account_id"], last, bank["day"])).fetchone()
+    return round(powens.transfers(bank["id"], last, bank["day"]) - typed, 2)
 
 
-def copy(database: sqlite3.Connection, connected: list[dict]) -> int:
-    """Save the balances of the linked accounts, and say how many were saved.
+def copy(database: sqlite3.Connection, connected: list[dict]) -> None:
+    """Save the new balances of the linked accounts, and their shares.
 
     A balance older than the last entry is left out.
     """
@@ -60,36 +80,73 @@ def copy(database: sqlite3.Connection, connected: list[dict]) -> int:
     for bank in (account for one in connected for account in one["accounts"]):
         if bank["id"] not in linked or bank["balance"] is None or bank["currency"] != "EUR":
             continue
-        own = found[linked[bank["id"]]["account_id"]]
-        if bank["day"] and bank["day"] >= (own["updated_on"] or ""):
-            ready.append((bank, own["id"], money_added(
-                database, linked[bank["id"]], own["category"], bank)))
-    for bank, account_id, added in ready:  # written at once: the bank answers slowly
+        link = linked[bank["id"]]
+        own = found[link["account_id"]]
+        if bank["day"] and bank["read_at"] != link["read_at"] and (
+                bank["day"] >= (own["updated_on"] or "")):
+            ready.append((bank, own["id"], money_added(database, link, own["category"], bank),
+                          powens.holdings(bank["id"]) if own["category"] == "stocks" else []))
+    for bank, account_id, added, shares in ready:  # written at once: the bank answers slowly
         portfolio.save_entry(
             database, account_id, date.fromisoformat(bank["day"]), bank["balance"], added)
-        database.execute("UPDATE bank_links SET since = coalesce(since, ?) WHERE bank_account = ?",
-                         (bank["day"], bank["id"]))
+        database.execute(
+            "UPDATE bank_links SET since = coalesce(since, ?), read_at = ? WHERE bank_account = ?",
+            (bank["day"], bank["read_at"], bank["id"]))
+        database.execute("DELETE FROM holdings WHERE account_id = ?", (account_id,))
+        database.executemany(
+            """INSERT OR REPLACE INTO holdings
+               VALUES (:account_id, :isin, :label, :quantity, :price)""",
+            [share | {"account_id": account_id} for share in shares])
     portfolio.drop_examples(database)
-    return len(ready)
 
 
-def copy_when_online() -> None:
-    for _ in range(TRIES):
-        try:
-            with closing(db.connect()) as database, database:
-                if links(database):
-                    copy(database, powens.connections())
-            return
-        except powens.PowensError:
-            if stopping.wait(PAUSE):
-                return
-        except sqlite3.Error:
-            logging.exception("The bank balances were not saved")
-            return
+def follow_prices(database: sqlite3.Connection) -> None:
+    """Give the accounts that hold shares their value at the last price.
+
+    A share without a likely new price keeps the one it had.
+    """
+    updates = []
+    for account in portfolio.accounts(database):
+        shares, days = held(database, account["id"]), []
+        for share in shares:
+            day, price = prices.latest(share["isin"]) or ("", 0)
+            if day and LIKELY[0] < price / share["price"] < LIKELY[1]:
+                share["price"] = price
+                days.append(day)
+        if days and max(days) >= account["updated_on"]:
+            updates.append((account["id"], max(days), shares))
+    for account_id, day, shares in updates:
+        value = round(sum(share["quantity"] * share["price"] for share in shares), 2)
+        portfolio.save_entry(database, account_id, date.fromisoformat(day), value, None)
+        database.executemany(
+            "UPDATE holdings SET price = :price WHERE account_id = :account_id AND isin = :isin",
+            shares)
+
+
+def refresh() -> bool:
+    """Copy what Powens read since the last time, then follow the prices. False to try again."""
+    try:
+        with closing(db.connect()) as database:
+            if not links(database):
+                return True
+            with database:
+                copy(database, powens.connections())
+            with database:
+                follow_prices(database)
+        return True
+    except powens.PowensError:
+        return False
+    except sqlite3.Error:
+        logging.exception("The bank balances were not saved")
+        return False
+
+
+def keep_fresh() -> None:
+    while not stopping.wait(EVERY if refresh() else RETRY):
+        pass
 
 
 def start() -> None:
-    """Copy what Powens read since the last time, without keeping the app from starting."""
+    """Keep the linked accounts up to date, without keeping the app from starting."""
     stopping.clear()
-    if powens.saved():
-        threading.Thread(target=copy_when_online, daemon=True).start()
+    threading.Thread(target=keep_fresh, daemon=True).start()

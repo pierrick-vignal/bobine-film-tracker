@@ -25,11 +25,23 @@ CREATE TABLE IF NOT EXISTS entries (
     PRIMARY KEY (account_id, day)
 );
 
--- Which account receives the balance of a bank account read by Powens, and since which day.
+-- Which account receives the balance of a bank account read by Powens: the day of the first
+-- reading, and the time of the last one.
 CREATE TABLE IF NOT EXISTS bank_links (
     bank_account INTEGER PRIMARY KEY,
     account_id INTEGER NOT NULL UNIQUE REFERENCES accounts (id) ON DELETE CASCADE,
-    since TEXT
+    since TEXT,
+    read_at TEXT
+);
+
+-- The shares held on an account at its last reading, with their last known price.
+CREATE TABLE IF NOT EXISTS holdings (
+    account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    isin TEXT NOT NULL,
+    label TEXT NOT NULL,
+    quantity REAL NOT NULL,
+    price REAL NOT NULL,
+    PRIMARY KEY (account_id, isin)
 );
 
 -- A typical month: what comes in (section "Income") and what is spent.

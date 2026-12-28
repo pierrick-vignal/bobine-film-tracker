@@ -255,6 +255,7 @@ def show_account(request: Request, database: Database, account: ExistingAccount)
         "SELECT * FROM entries WHERE account_id = ? ORDER BY day DESC", (account["id"],)).fetchall()
     return page(request, "account", "accounts", account=account, chart=line_chart(points),
                 entries=entries, yearly=portfolio.yearly_return(database, account["id"]),
+                shares=banks.held(database, account["id"]),
                 examples=any(entry["example"] for entry in entries))
 
 
@@ -381,6 +382,7 @@ def read_banks(database: Database):
         accepted = powens.sync()
         connected = powens.connections()
         banks.copy(database, connected)
+        banks.follow_prices(database)
     except powens.PowensError as problem:
         raise HTTPException(502, str(problem)) from None
     message = ("unread" if any(bank["needs"] for bank in connected)
@@ -400,12 +402,14 @@ def save_powens_keys(request: Request, domain: Annotated[str, Form()] = "",
 
 
 @router.post("/settings/powens/connect")
-def connect_bank(request: Request, connection: Annotated[int | None, Form()] = None):
+def connect_bank(request: Request, connection: Annotated[int | None, Form()] = None,
+                 savings: Annotated[bool, Form()] = False):
     if not powens.saved():
         return back_to("/settings")
     state = secrets.token_urlsafe(16)
     try:
-        address = powens.webview(str(request.url_for("powens_callback")), state, connection)
+        address = powens.webview(
+            str(request.url_for("powens_callback")), state, connection, savings)
     except powens.PowensError as problem:
         return settings_page(request, error=str(problem))
     answer = RedirectResponse(address, status_code=303)
@@ -433,4 +437,5 @@ def forget_powens(request: Request, database: Database):
     except powens.PowensError as problem:
         return settings_page(request, error=str(problem))
     database.execute("DELETE FROM bank_links")
+    database.execute("DELETE FROM holdings")
     return back_to("/settings?message=forgotten")
