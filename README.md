@@ -118,7 +118,7 @@ It is a first version:
 - A map of the accounts, sized by amount and grouped by type, availability, yield or plan
 - Cash flow of a typical month: what comes in, what is spent, what is invested and what is left.
   Each amount is changed by clicking it on the drawing
-- A to-do list, with the next step of each account
+- A to-do list, with the next step of each account, and where each one stands
 - One form to update every account at once. Deposits are typed apart, so they never count as gains
 
 The settings connect banks through [Powens](https://www.powens.com). Each bank account can fill an

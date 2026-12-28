@@ -439,6 +439,20 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .card-head .site { margin-left: auto; }
 .tasks a:has(.logo) { display: flex; align-items: center; gap: .7rem; }
 .tasks li > :last-child { justify-self: end; }
+.tasks details { padding: .7rem 0; }
+.tasks li:has(> details[open]) { align-items: start; }
+.tasks li:has(> details[open]) > :not(details) { margin-top: .7rem; }
+.tasks summary { position: relative; padding-left: 1.2rem; list-style: none; }
+.tasks summary::-webkit-details-marker { display: none; }
+.tasks summary::before { content: ""; position: absolute; top: .45em; left: 0; border: .35em solid transparent; border-left-color: var(--soft); border-right: 0; }
+.tasks [open] > summary::before { rotate: 90deg; }
+.tasks summary:hover strong { text-decoration: underline; }
+.tasks summary .soft { display: block; }
+.tasks [open] > summary .soft { display: none; }
+.tasks details form { display: grid; gap: .9rem; margin: 1rem 0 .5rem 1.2rem; }
+.tasks details label { font-weight: 600; }
+.tasks textarea { display: block; width: 100%; margin-top: .3rem; font-weight: 400; field-sizing: content; }
+.tasks details button { justify-self: start; }
 .tasks .done strong { color: var(--soft); font-weight: 400; text-decoration: line-through; }
 .late { color: var(--ink); font-weight: 700; }
 .tick { width: 1.7rem; height: 1.7rem; min-height: 0; padding: 0; border: 2px solid var(--soft); border-radius: .3rem; background: none; color: var(--on-slice); font-size: 1.1rem; line-height: 1; }

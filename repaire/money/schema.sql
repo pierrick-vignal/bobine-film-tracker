@@ -60,3 +60,13 @@ CREATE TABLE IF NOT EXISTS tasks (
     done_on TEXT,
     account_id INTEGER REFERENCES accounts (id) ON DELETE CASCADE
 );
+
+-- What is known about a task, or about the next step of an account.
+CREATE TABLE IF NOT EXISTS details (
+    task_id INTEGER UNIQUE REFERENCES tasks (id) ON DELETE CASCADE,
+    account_id INTEGER UNIQUE REFERENCES accounts (id) ON DELETE CASCADE,
+    stage TEXT NOT NULL,
+    upcoming TEXT NOT NULL,
+    notes TEXT NOT NULL,
+    CHECK ((task_id IS NULL) <> (account_id IS NULL))
+);

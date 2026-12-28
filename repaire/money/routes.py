@@ -198,6 +198,34 @@ def add_task(database: Database, label: Annotated[str, Form()] = "",
     return back_to("/todo")
 
 
+def save_details(database: Database, column: str, owner: int, stage: str, upcoming: str,
+                 notes: str) -> None:
+    """Where a task or a next step stands. Nothing is kept once the three texts are empty."""
+    texts = [text.strip() for text in (stage, upcoming, notes)]
+    database.execute(f"DELETE FROM details WHERE {column} = ?", (owner,))
+    if any(texts):
+        database.execute(
+            f"INSERT INTO details ({column}, stage, upcoming, notes) VALUES (?, ?, ?, ?)",
+            (owner, *texts))
+
+
+@router.post("/todo/{task_id}/details")
+def describe_task(database: Database, task_id: int, stage: Annotated[str, Form()] = "",
+                  upcoming: Annotated[str, Form()] = "", notes: Annotated[str, Form()] = ""):
+    if not database.execute("SELECT 1 FROM tasks WHERE id = ?", (task_id,)).fetchone():
+        raise HTTPException(404, "This task does not exist.")
+    save_details(database, "task_id", task_id, stage, upcoming, notes)
+    return back_to("/todo")
+
+
+@router.post("/accounts/{account_id}/step/details")
+def describe_step(database: Database, account: ExistingAccount,
+                  stage: Annotated[str, Form()] = "", upcoming: Annotated[str, Form()] = "",
+                  notes: Annotated[str, Form()] = ""):
+    save_details(database, "account_id", account["id"], stage, upcoming, notes)
+    return back_to("/todo")
+
+
 @router.post("/todo/{task_id}/done")
 def finish_task(database: Database, task_id: int):
     """Done, or to do again."""
@@ -217,9 +245,11 @@ def finish_step(database: Database, account: ExistingAccount,
                 step: Annotated[str, Form()] = ""):
     """The account waits for its next step, and the finished one stays in the list."""
     if step and step == account["next_step"]:  # another page may have changed it
-        database.execute(
+        task = database.execute(
             "INSERT INTO tasks (label, due, done_on, account_id) VALUES (?, ?, ?, ?)",
             (account["next_step"], account["next_date"], date.today().isoformat(), account["id"]))
+        database.execute("UPDATE details SET task_id = ?, account_id = NULL WHERE account_id = ?",
+                         (task.lastrowid, account["id"]))
         database.execute("UPDATE accounts SET next_step = '', next_date = NULL WHERE id = ?",
                          (account["id"],))
     return back_to("/todo")
@@ -267,6 +297,8 @@ def edit_account(database: Database, account: ExistingAccount, values: AccountFo
                          values | {"id": account["id"]})
     except sqlite3.IntegrityError:
         raise HTTPException(400, "Another account already has this name.") from None
+    if not values["next_step"]:
+        database.execute("DELETE FROM details WHERE account_id = ?", (account["id"],))
     return back_to(f"/accounts/{account['id']}")
 
 

@@ -1,9 +1,18 @@
 {% extends "money/layout.html" %}
 {% block title %}To do – {{ money_name }}{% endblock %}
+{% macro field(name, label, task, rows) %}
+<label>{{ label }}<textarea name="{{ name }}" rows="{{ rows }}">{{ task.details[name] if task.details }}</textarea></label>
+{% endmacro %}
 {% macro item(task) %}
 <li{% if task.done_on %} class="done"{% endif %}>
   <form method="post" action="{{ "%s/todo/%d/done"|format(money_path, task.id) if task.id else "%s/accounts/%d/step/done"|format(money_path, task.account.id) }}">{% if not task.id %}<input type="hidden" name="step" value="{{ task.label }}">{% endif %}<button class="tick" aria-label="{{ "To do again" if task.done_on else "Done" }}: {{ task.label }}{% if task.account %}, {{ task.account.name }}{% endif %}"></button></form>
-  <strong>{{ task.label }}</strong>
+  <details id="{{ "task-%d"|format(task.id) if task.id else "step-%d"|format(task.account.id) }}">
+    <summary><strong>{{ task.label }}</strong>{% if task.details and task.details.upcoming and not task.done_on %}<span class="soft">Next: {{ task.details.upcoming }}</span>{% endif %}</summary>
+    <form method="post" action="{{ "%s/todo/%d/details"|format(money_path, task.id) if task.id else "%s/accounts/%d/step/details"|format(money_path, task.account.id) }}">
+      {{ field("stage", "Current step", task, 1) }}{{ field("upcoming", "Next action", task, 1) }}{{ field("notes", "Notes", task, 3) }}
+      <button aria-label="Save the details: {{ task.label }}">Save</button>
+    </form>
+  </details>
   <span class="platform">{% if task.account %}<a href="{{ parts.link(task.account.id) }}">{{ parts.logo(task.account.name, task.account.category) }}{{ task.account.name }}</a>{{ parts.site(task.account) }}{% endif %}</span>
   <span class="soft">{% if task.done_on %}Done on {{ task.done_on|short_date }}{% elif task.due %}{% set past = task.due < today %}<span{% if past %} class="late"{% endif %}>{% if task.after %}{{ "Ready since" if past else "After" }}{% else %}{{ "Overdue since" if past else "Before" }}{% endif %} {{ task.due|short_date }}</span>{% endif %}</span>
   {% if task.id %}<form method="post" action="{{ money_path }}/todo/{{ task.id }}/delete"><button class="quiet" aria-label="Delete: {{ task.label }}">Delete</button></form>

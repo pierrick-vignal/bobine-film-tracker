@@ -219,6 +219,13 @@ def to_do(database: sqlite3.Connection, found: list[dict]) -> tuple[list[dict], 
     steps = [{"id": None, "label": account["next_step"], "due": account["next_date"],
               "after": True, "account": account}
              for account in found if account["next_step"]]
+    known = database.execute("SELECT * FROM details").fetchall()
+    of_tasks = {row["task_id"]: row for row in known}
+    of_steps = {row["account_id"]: row for row in known}
+    for task in tasks:
+        task["details"] = of_tasks.get(task["id"])
+    for step in steps:
+        step["details"] = of_steps.get(step["account"]["id"])
     left = sorted([task for task in tasks if not task["done_on"]] + steps,
                   key=lambda task: task["due"] or "9999")
     return left, [task for task in tasks if task["done_on"]]

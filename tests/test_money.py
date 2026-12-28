@@ -676,3 +676,33 @@ def test_tasks_and_next_steps_share_one_list(client, base):
     assert len(portfolio.to_do(base, portfolio.accounts(base))[0]) == 1
     assert client.post("/coffre/todo", data={"label": " "}).status_code == 400
     assert client.post("/coffre/todo", data={"label": "x", "due": "soon"}).status_code == 400
+
+
+def test_details_of_a_task(client, base):
+    def known():
+        left, done = portfolio.to_do(base, portfolio.accounts(base))
+        return {task["label"]: task["details"] for task in left + done}
+
+    account = add(client, next_step="Ask for a refund")
+    client.post("/coffre/todo", data={"label": "Compare fees"})
+    assert known() == {"Ask for a refund": None, "Compare fees": None}
+    task_id, = base.execute("SELECT id FROM tasks").fetchone()
+    client.post(f"/coffre/todo/{task_id}/details", data={"notes": "Two <b>banks</b>"})
+    client.post(f"/coffre/accounts/{account}/step/details", data={
+        "stage": "Message sent", "upcoming": " Read the answer "})
+    page = client.get("/coffre/todo").text
+    assert "Next: Read the answer<" in page and "Two &lt;b&gt;banks" in page
+    client.post(f"/coffre/accounts/{account}/step/done", data={"step": "Ask for a refund"})
+    assert known()["Ask for a refund"]["stage"] == "Message sent"  # kept once done
+    client.post(f"/coffre/todo/{task_id}/details", data={"notes": " "})
+    assert known()["Compare fees"] is None
+    assert client.post("/coffre/todo/99/details", data={"notes": "x"}).status_code == 404
+    client.post(f"/coffre/accounts/{account}/delete")
+    assert not base.execute("SELECT * FROM details").fetchall()
+
+
+def test_details_leave_with_the_step(client, base):
+    account = add(client, next_step="Ask for a refund")
+    client.post(f"/coffre/accounts/{account}/step/details", data={"stage": "Message sent"})
+    client.post(f"/coffre/accounts/{account}", data=ACCOUNT | {"next_step": ""})
+    assert not base.execute("SELECT * FROM details").fetchall()
