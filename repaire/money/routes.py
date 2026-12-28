@@ -322,7 +322,8 @@ SETTINGS_MESSAGES = {
     "bank": "Bank connected. Its accounts appear below.",
     "linked": "Links saved. The linked accounts now follow the bank.",
     "read": "The banks were read again, and the linked accounts are up to date.",
-    "kept": "Powens does not read a bank again so soon. The accounts show its last reading.",
+    "kept": "Powens refused to read a bank again: look at the dates below. "
+            "To refresh an old one, sign in to it again.",
     "unread": "A bank could not be read. What it is waiting for is written below.",
     "forgotten": "The connections and the token are deleted.",
     "stopped": "The connection was stopped before the end. Nothing was changed.",

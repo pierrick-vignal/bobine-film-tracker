@@ -501,7 +501,7 @@ def test_linked_accounts_follow_the_bank(client, base, fake_powens):
     assert state()["Cash"] == (220.25, pytest.approx(0), "2026-03-01")
     # Reading twice on the same day changes nothing, and an older balance is left out.
     fake.answers["/users/me/connections/1"] = (409, {"code": "conflict"})
-    assert "so soon" in client.post("/coffre/settings/powens/read").text
+    assert "refused to read" in client.post("/coffre/settings/powens/read").text
     assert state()["Shares"][1] == pytest.approx(49.5)
     save(client, "2026-03-05", **{f"value_{shares}": "1990"})
     banks.copy_when_online()

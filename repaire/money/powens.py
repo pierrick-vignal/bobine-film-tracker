@@ -146,7 +146,7 @@ def connections() -> list[dict]:
 def sync() -> bool:
     """Ask Powens to read every bank again. A bank may then ask to approve it on the phone.
 
-    Powens refuses some of these requests, such as minutes after a reading: say if all went well.
+    Powens refuses this for the banks that only the user can refresh: say if all were accepted.
     """
     accepted = True
     access = saved()
