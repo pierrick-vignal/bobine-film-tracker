@@ -661,6 +661,7 @@ def test_tasks_and_next_steps_share_one_list(client, base):
     assert not done
     page = client.get("/coffre/todo").text
     assert "Overdue since 1 Jan 2026" in page and "Read &lt;the&gt; terms" in page
+    assert "Ready since 2 Jan 2026" in page  # an account that is not being left
     client.post(f"/coffre/accounts/{account}/step/done", data={"step": "An older step"})
     assert portfolio.accounts(base)[0]["next_step"] == "Ask for a refund"
     client.post(f"/coffre/accounts/{account}/step/done", data={"step": "Ask for a refund"})
