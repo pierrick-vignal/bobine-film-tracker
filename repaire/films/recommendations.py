@@ -263,7 +263,8 @@ def learn(database) -> dict:
                     "status": "planned" if row["planned"] else "untracked",
                     "expected": expected, "score": expected + 0.15 * log1p(liked)})
         found = mix_kinds(found, rated)
-    cache.update(signature=signature, model=model, titles=found)
+    cache.update(signature=signature, model=model, titles=found,
+                 missing=max(0, MINIMUM_RATINGS - len(rated)))
     for oldest in list(caches)[:-CACHES_KEPT]:
         caches.pop(oldest, None)
     return cache
@@ -272,6 +273,11 @@ def learn(database) -> dict:
 def recommend(database) -> list[dict]:
     """Unseen titles, best first."""
     return learn(database)["titles"]
+
+
+def missing_ratings(database) -> int:
+    """How many more titles to rate before the first recommendations."""
+    return learn(database)["missing"]
 
 
 def add_estimates(database, titles: list[dict]) -> list[dict]:

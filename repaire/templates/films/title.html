@@ -29,6 +29,18 @@
       <form method="post" action="{{ action }}/watchlist"><button class="plain" aria-pressed="{{ 'true' if title.planned_at else 'false' }}">{{ parts.bookmark() }}{{ "Watchlisted" if title.planned_at else "Add to watchlist" }}</button></form>
       {% if title.plays %}<p class="soft">Last watched {{ title.last_watched_at|short_date }}</p>{% endif %}
     </div>
+    {% if title.plays and aired|length > 1 %}
+    {% set done = aired|selectattr("seen")|list|length %}
+    <details class="partly">
+      <summary>{% if done == aired|length %}Only watched some seasons?{% else %}{{ done }} of {{ aired|length }} seasons watched{% endif %}</summary>
+      <form method="post" action="{{ action }}/seasons" id="partly">
+        <fieldset class="chips"><legend>Seasons watched</legend>
+          {% for season in aired %}{{ parts.chip("season", season.number, season.number, season.seen) }}{% endfor %}
+        </fieldset>
+        <button class="plain">Save</button>
+      </form>
+    </details>
+    {% endif %}
     {% endif %}
   </div>
 </article>

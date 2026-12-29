@@ -16,7 +16,7 @@ from ..web import templates
 from . import availability, enrichment, filters, library, recommendations, stats, tmdb
 
 router = APIRouter(prefix=config.FILMS_PATH)
-templates.env.globals["kind_name"] = lambda title: filters.KIND_NAMES[filters.kind_of(title)]
+templates.env.globals["kind_name"] = filters.name_of
 
 
 def read_filters(request: Request) -> filters.Filters:
@@ -67,6 +67,7 @@ def home(request: Request, database: Database):
         request, "home", "home", error=error, new=new, trending=trending,
         suggestions=[title for title in recommendations.recommend(database)
                      if not title["planned"]][:20],
+        missing=recommendations.missing_ratings(database),
         recent=library.recent_watches(database),
         calendar=library.next_releases(database),
     )
@@ -128,8 +129,10 @@ def explore(request: Request, database: Database, criteria: SearchFilters):
                 rows = availability.only_streaming(database, rows)
     except tmdb.TmdbError as problem:
         error = str(problem)
+    about_me = criteria.sort == "estimate" or any(criteria.limits("estimate"))
     return page(request, "explore", "explore", rows=rows, more=more, error=error,
-                criteria=criteria, sorts=filters.CATALOGUE_SORTS)
+                criteria=criteria, sorts=filters.CATALOGUE_SORTS,
+                missing=recommendations.missing_ratings(database) if about_me else 0)
 
 
 def best_for_me(database: Database, criteria: filters.Filters) -> tuple[list[dict], bool]:
@@ -189,7 +192,8 @@ def mark(database: Database, media_type: Annotated[Literal["movie", "show"], For
     (library.toggle_seen if action == "seen" else library.toggle_watchlist)(database, title_id)
     title = library.get_title(database, title_id)
     return {"id": title_id, "seen": title["status"] == "seen",
-            "planned": bool(title["planned_at"]), "rating": title["rating"]}
+            "planned": bool(title["planned_at"]), "rating": title["rating"],
+            "seasons": len(library.aired_seasons(database, title_id))}
 
 
 @router.get("/title/{title_id}")
@@ -200,12 +204,20 @@ def show_title(request: Request, database: Database, title: ExistingTitle):
         (title["id"],))]
     [title] = recommendations.add_estimates(database, [dict(title)])
     return page(request, "title", title=title, related=complete(database, related),
-                seasons=library.seasons(database, title["id"]))
+                seasons=library.seasons(database, title["id"]),
+                aired=library.aired_seasons(database, title["id"]))
 
 
 @router.post("/title/{title_id}/seen")
 def set_seen(database: Database, title: ExistingTitle):
     library.toggle_seen(database, title["id"])
+    return back_to(f"/title/{title['id']}")
+
+
+@router.post("/title/{title_id}/seasons")
+def set_seasons(database: Database, title: ExistingTitle,
+                season: Annotated[list[int] | None, Form()] = None):
+    library.set_seasons(database, title["id"], set(season or []))
     return back_to(f"/title/{title['id']}")
 
 

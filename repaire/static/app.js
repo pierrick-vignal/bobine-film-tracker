@@ -68,7 +68,7 @@ document.addEventListener("submit", async (event) => {
   replaceMain(page, button);
   const sheet = main.querySelector("[data-title-id]");
   if ("seen" in form.dataset && "watched" in sheet.dataset && !("rated" in sheet.dataset)) {
-    askRating(sheet.dataset.titleId, sheet.dataset.title, refreshMain);
+    askRating(sheet.dataset.titleId, sheet.dataset.title, document.getElementById("partly"), refreshMain);
   }
 });
 
@@ -80,9 +80,12 @@ async function refreshMain() {
 // Ask for a rating as soon as something is marked as watched.
 const dialog = document.getElementById("ask-rating");
 
-function askRating(id, title, done) {
+function askRating(id, title, hasSeasons, done) {
   const form = dialog.querySelector("form");
+  const partly = dialog.querySelector("a");
   dialog.querySelector("p").textContent = title;
+  partly.hidden = !hasSeasons;
+  partly.href = `${root}/title/${id}#partly`; // the browser opens the fold around it
   form.onsubmit = async (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -133,7 +136,7 @@ document.addEventListener("click", async (event) => {
   for (const other of card.querySelectorAll("[data-mark]")) other.setAttribute("aria-pressed", state[other.dataset.mark]);
   if (!state.rating) badge?.remove();
   if (mark === "seen" && state.seen && !state.rating) {
-    askRating(state.id, card.dataset.title, (rating) => {
+    askRating(state.id, card.dataset.title, state.seasons > 1, (rating) => {
       const score = Object.assign(document.createElement("span"), { className: "score mine", title: "My rating", textContent: rating });
       card.querySelector(".frame").append(score);
       card.querySelector(".estimate")?.remove();

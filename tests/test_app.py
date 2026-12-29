@@ -150,6 +150,59 @@ def test_kinds_and_hours(base):
     assert stats.minutes_watched(base) == 90 + 60 + 3 * 50
 
 
+def test_styles_of_animation(base):
+    dark, gold, dune = (find(base, name)["id"] for name in ("Dark", "Gold", "Dune"))
+    library.save_details(base, gold, {"genre_ids": ",16,"})
+    library.save_details(base, dark, {"genre_ids": ",16,"})
+    library.save_details(base, dune, {"genre_ids": ",16,", "is_anime": 1})
+    library.mark_seen(base, dune)
+    for style, title in (("animated-film", "Gold"), ("cartoon", "Dark"), ("anime", "Dune")):
+        assert select(base, f"type=anime&style={style}") == {title}
+        criteria = Filters.from_query(QueryParams(f"type=anime&style={style}"))
+        rows = base.execute("SELECT * FROM library")  # the catalogue follows the same rule
+        assert {row["original_title"] for row in rows if criteria.accepts(row)} == {title}
+    assert select(base, "type=anime&style=anime&style=cartoon") == {"Dune", "Dark"}
+    assert select(base, "type=anime&style=nope") == {"Gold", "Dark", "Dune"}
+    library.save_details(base, gold, {"genre_ids": ",18,"})
+    assert select(base, "type=film&style=cartoon") == {"Gold"}  # styles are for animation only
+    assert select(base, "type=film&type=anime&style=cartoon") == {"Gold", "Dark"}
+
+
+def test_some_seasons_only(client, base):
+    dark = find(base, "Dark")["id"]
+    seasons = [{"season": season, "number": number, "name": None, "runtime": 50, "air_date": day}
+               for season, day in ((0, "2017-01-01"), (1, "2017-12-01"), (2, "2019-06-01"),
+                                   (3, "2020-06-01"), (4, "2999-01-01")) for number in (1, 2)]
+    library.save_details(base, dark, {"title": "Dark"}, seasons)
+    base.commit()
+    address = f"/bobine/title/{dark}"
+
+    def seen():
+        return [season["number"] for season in library.aired_seasons(base, dark) if season["seen"]]
+
+    assert seen() == [1] and "1 of 3 seasons watched" in client.get(address).text
+    client.post(address + "/seen")
+    assert "seasons watched" not in client.get(address).text  # nothing to adjust any more
+    client.post(address + "/seen")
+    assert seen() == [1, 2, 3] and "Only watched some seasons?" in client.get(address).text
+    before = find(base, "Dark")["last_watched_at"]
+    client.post(address + "/seasons", data={"season": [1, 2]})
+    assert seen() == [1, 2] and "2 of 3 seasons watched" in client.get(address).text
+    assert (find(base, "Dark")["last_watched_at"], find(base, "Dark")["status"]) == (before, "seen")
+    assert (stats.episodes_watched(base), stats.minutes_watched(base)) == (4, 200)
+    client.post(address + "/seasons", data={"season": [2, 3, 4]})  # 4 is not out yet
+    assert seen() == [2, 3] and stats.episodes_watched(base) == 4
+    client.post(address + "/seasons")  # nothing ticked: nothing changes
+    assert seen() == [2, 3]
+
+
+def test_recommendations_say_how_many_ratings_are_missing(client, base):
+    assert "Rate 19 more titles" in client.get("/bobine").text  # one is rated
+    assert "Rate 19 more titles" in client.get("/bobine/explore?sort=estimate").text
+    rate_two_genres(base)
+    assert "more titles to get" not in client.get("/bobine").text
+
+
 def test_discover_queries():
     def build(query):
         return Filters.from_query(QueryParams(query)).discover_queries()
@@ -162,6 +215,13 @@ def test_discover_queries():
     assert (film["vote_average.gte"], film["vote_count.gte"]) == (8, 200)
     assert film["primary_release_date.lte"] == "1999-12-31"
     assert all(query["with_genres"] == "16" for _, query in build("type=anime"))
+    assert [kind for kind, _ in build("type=anime&style=cartoon")] == ["show"]
+    assert [kind for kind, _ in build("type=anime&style=animated-film")] == ["movie"]
+    assert "without_keywords" in build("type=anime&style=cartoon")[0][1]
+    assert not any("without_keywords" in query for _, query in build("type=anime"))
+    queries = build("type=anime&style=anime&type=film")
+    assert [query.get("with_original_language") for _, query in queries] == [
+        "ja|zh|cn|ko", "ja|zh|cn|ko", None]
 
 
 def candidate(tmdb_id, title, genre):

@@ -39,10 +39,12 @@ uv run python -m repaire.films.trakt_import export.zip
 
 ## Features
 
-- Browse the TMDB catalogue, or the library, by type, genre, year and rating ranges
-- Mark as watched, rate from 1 to 10 or add to the watchlist, straight from the posters
+- Browse the TMDB catalogue, or the library, by type, genre, year and rating ranges. Animation
+  splits into anime, cartoons and animated films
+- Mark as watched, rate from 1 to 10 or add to the watchlist, straight from the posters.
+  A series is watched as a whole, unless its page says which seasons
 - Keep only what is on streaming in at least one country (no rental, no cinema)
-- Recommendations sorted by estimated rating, and a random pick from the watchlist
+- Recommendations sorted by estimated rating, from 20 rated titles on, and a random pick from the watchlist
 - Calendar of new episodes, for the series rated 6 or more
 - Statistics: time spent, ratings compared with the public, genres, languages, favourite directors
   and actors, hidden gems

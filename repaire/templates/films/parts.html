@@ -32,6 +32,8 @@
 </article>
 {% endmacro %}
 
+{% macro ratings_needed(missing) %}<p class="notice">Rate {{ missing }} more title{{ "s" if missing != 1 }} to get your own recommendations.</p>{% endmacro %}
+
 {% macro scale(current=None) %}{% for value in range(1, 11) %}<button name="rating" value="{{ value }}" aria-pressed="{{ 'true' if value == current else 'false' }}"{% if value == current %} title="Remove my rating"{% endif %}>{{ value }}</button>{% endfor %}{% endmacro %}
 {% macro eye() %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>{% endmacro %}
 {# The badge of a watched title where there is no button to press. #}
@@ -84,6 +86,9 @@
       {% endif %}
       <fieldset class="chips"><legend>Type</legend>
         {% for key, label in options.KINDS.items() %}{{ chip("type", key, label, key in criteria.kinds) }}{% endfor %}
+      </fieldset>
+      <fieldset class="chips styles"><legend>Animation</legend>
+        {% for key, label in options.STYLES.items() %}{{ chip("style", key, label, key in criteria.styles) }}{% endfor %}
       </fieldset>
       {% if page == "library" %}{{ slider("rating", "My rating", criteria, options) }}
       {% elif page == "explore" and not guest() %}{{ slider("estimate", "Estimated for me", criteria, options, 0.5) }}{% endif %}

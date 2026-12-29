@@ -7,15 +7,18 @@ from urllib.parse import urlencode
 from starlette.datastructures import QueryParams
 
 KINDS = {
-    "film": "Films", "series": "Series", "anime": "Anime", "documentary": "Documentaries",
+    "film": "Films", "series": "Series", "anime": "Animation", "documentary": "Documentaries",
 }
+STYLES = {"anime": "Anime", "cartoon": "Cartoons", "animated-film": "Animated films"}
 KIND_NAMES = {
-    "film": "Film", "series": "Series", "anime": "Anime", "documentary": "Documentary",
+    "film": "Film", "series": "Series", "documentary": "Documentary",
+    "anime": "Anime", "cartoon": "Cartoon", "animated-film": "Animated film",
 }
 ANIMATION, DOCUMENTARY = 16, 99
-# Japanese, Chinese and Korean animation. Only the rating estimate tells it apart:
-# on the pages, "anime" is any animated title.
+# Japanese, Chinese and Korean animation. The kind "anime" is any animated title:
+# its style tells them apart.
 ANIME_LANGUAGES = ("ja", "zh", "cn", "ko")
+ANIME_KEYWORD = 210024  # on TMDB
 
 # key: (label, TMDB id for films, TMDB id for series)
 GENRES = {
@@ -67,10 +70,23 @@ def kind_of(item) -> str:
     return "film" if item["media_type"] == "movie" else "series"
 
 
+def style_of(item) -> str:
+    """The style of an animated title."""
+    if item["is_anime"]:
+        return "anime"
+    return "animated-film" if item["media_type"] == "movie" else "cartoon"
+
+
+def name_of(item) -> str:
+    kind = kind_of(item)
+    return KIND_NAMES[style_of(item) if kind == "anime" else kind]
+
+
 @dataclass
 class Filters:
     text: str = ""
     kinds: list[str] = field(default_factory=list)
+    styles: list[str] = field(default_factory=list)  # only for the kind "anime"
     genres: list[str] = field(default_factory=list)
     ranges: dict[str, tuple[float, float]] = field(default_factory=dict)
     year_from: int | None = None
@@ -100,9 +116,12 @@ class Filters:
             low = lowest if low is None else min(max(low, lowest), highest)
             high = highest if high is None else min(max(high, lowest), highest)
             ranges[name] = (min(low, high), max(low, high))
+        kinds = [kind for kind in query.getlist("type") if kind in KINDS]
         return cls(
             text=query.get("title", "").strip(),
-            kinds=[kind for kind in query.getlist("type") if kind in KINDS],
+            kinds=kinds,
+            styles=[style for style in query.getlist("style")
+                    if style in STYLES and "anime" in kinds],
             genres=[genre for genre in query.getlist("genre") if genre in GENRES],
             ranges=ranges,
             year_from=number("year_from"), year_to=number("year_to"),
@@ -134,6 +153,9 @@ class Filters:
 
         if self.kinds:
             add(f"kind IN ({', '.join('?' * len(self.kinds))})", *self.kinds)
+        if self.styles:
+            add(f"(kind != 'anime' OR style IN ({', '.join('?' * len(self.styles))}))",
+                *self.styles)
         for genre in self.genres:
             _, movie_id, show_id = GENRES[genre]
             add("genre_ids LIKE CASE media_type WHEN 'movie' THEN ? ELSE ? END",
@@ -157,7 +179,10 @@ class Filters:
 
     def accepts(self, item: dict) -> bool:
         """Same criteria applied in memory, for what TMDB cannot filter itself."""
-        if self.kinds and kind_of(item) not in self.kinds:
+        kind = kind_of(item)
+        if self.kinds and kind not in self.kinds:
+            return False
+        if self.styles and kind == "anime" and style_of(item) not in self.styles:
             return False
         position = 1 if item["media_type"] == "movie" else 2
         if any(f",{GENRES[genre][position]}," not in (item["genre_ids"] or "")
@@ -187,10 +212,13 @@ class Filters:
         """One TMDB "discover" request per kind of title asked for."""
         # kind: (media types, TMDB genre). What TMDB cannot exclude here, such
         # as anime among films, is removed by accepts().
+        animated = [media_type for media_type, style in (
+            ("movie", "animated-film"), ("show", "cartoon"))
+            if not self.styles or style in self.styles or "anime" in self.styles]
         requests = {
             "film": (["movie"], None),
             "series": (["show"], None),
-            "anime": (["movie", "show"], ANIMATION),
+            "anime": (animated, ANIMATION),
             "documentary": (["movie", "show"], DOCUMENTARY),
         }
         queries = []
@@ -213,6 +241,11 @@ class Filters:
                 "sort_by": f"{sort}.{'asc' if self.ascending else 'desc'}",
                 "include_adult": "false",
                 "with_genres": ",".join(map(str, dict.fromkeys(genre_ids))),
+                "with_original_language": "|".join(ANIME_LANGUAGES)
+                if kind_genre == ANIMATION and self.styles == ["anime"] else None,
+                # Otherwise anime would take most of the places on each page.
+                "without_keywords": ANIME_KEYWORD if kind_genre == ANIMATION
+                and self.styles and "anime" not in self.styles else None,
                 "vote_average.gte": low, "vote_average.lte": high,
                 # Without a minimum, rankings are led by titles with three votes.
                 "vote_count.gte": 200 if self.sort == "public" or low else 10,

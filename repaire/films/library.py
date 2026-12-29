@@ -144,6 +144,48 @@ def seasons(database, title_id: int) -> list[dict]:
     return list(groups.values())
 
 
+def aired_seasons(database, title_id: int) -> list[dict]:
+    """The seasons already out, and whether I saw at least a part of each."""
+    return [dict(row) for row in database.execute(
+        """
+        WITH aired AS (
+            SELECT season AS number, MIN(air_date) AS first FROM episodes
+            WHERE title_id = :title AND season > 0 AND air_date <= date('now') GROUP BY season
+        )
+        SELECT number, EXISTS (
+            SELECT 1 FROM watches w WHERE w.title_id = :title AND (
+                w.season = aired.number
+                OR w.season IS NULL AND aired.first <= date(w.watched_at))) AS seen
+        FROM aired ORDER BY number
+        """,
+        {"title": title_id},
+    )]
+
+
+def set_seasons(database, title_id: int, chosen: set[int]) -> None:
+    """Keep only these seasons as seen. Those that do not change keep their viewings."""
+    seasons = aired_seasons(database, title_id)
+    before = {season["number"] for season in seasons if season["seen"]}
+    chosen = chosen & {season["number"] for season in seasons}
+    if not chosen or chosen == before:  # seen nothing at all: the "Watched" button does that
+        return
+    # A viewing of the whole series becomes one viewing for each episode.
+    database.execute(
+        """INSERT INTO watches (title_id, season, number, watched_at)
+           SELECT w.title_id, e.season, e.number, w.watched_at
+           FROM watches w JOIN episodes e ON e.title_id = w.title_id
+           WHERE w.title_id = ? AND w.season IS NULL AND e.season > 0
+             AND e.air_date <= date(w.watched_at)""", (title_id,))
+    database.execute("DELETE FROM watches WHERE title_id = ? AND season IS NULL", (title_id,))
+    database.executemany("DELETE FROM watches WHERE title_id = ? AND season = ?",
+                         [(title_id, season) for season in before - chosen])
+    database.executemany(
+        """INSERT INTO watches (title_id, season, number, watched_at)
+           SELECT title_id, season, number, ? FROM episodes
+           WHERE title_id = ? AND season = ? AND air_date <= date('now')""",
+        [(now(), title_id, season) for season in chosen - before])
+
+
 def mark_seen(database, title_id: int) -> None:
     """Add a viewing today. A series is seen as a whole, like a film."""
     database.execute(

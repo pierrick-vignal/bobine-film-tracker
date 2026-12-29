@@ -24,5 +24,10 @@ SELECT
         WHEN genre_ids LIKE '%,16,%' THEN 'anime'
         WHEN media_type = 'movie' THEN 'film'
         ELSE 'series'
-    END AS kind
+    END AS kind,
+    CASE  -- same rules as style_of() in filters.py
+        WHEN is_anime THEN 'anime'
+        WHEN media_type = 'movie' THEN 'animated-film'
+        ELSE 'cartoon'
+    END AS style
 FROM counted;
