@@ -30,8 +30,8 @@
   <div class="track releases" tabindex="0" aria-labelledby="calendar">{% for row in calendar %}{{ parts.release(row) }}{% endfor %}</div>
 </section>
 {% endif %}
-{% if recent %}{% call parts.rail("recent", "Last watched", films_path ~ "/library", "Full history") %}{% for title in recent %}{{ parts.card(title, title.last_watched_at|short_date) }}{% endfor %}{% endcall %}
-{% elif guest() %}<p>You are looking around as a guest. <a href="/login">Sign in</a> to keep your own ratings, lists and recommendations.</p>
-{% else %}<h2>Your library is empty</h2><p>Search a first title at the top of the page, then rate it or mark it as watched.</p>{% endif %}
-{% if releases %}{% call parts.rail("releases", "Latest releases", films_path ~ "/explore?sort=year&streaming=yes", "All new titles") %}{% for title in releases %}{{ parts.card(title, kind_name(title) ~ ", season " ~ title.season if title.season else "") }}{% endfor %}{% endcall %}{% endif %}
+{% if guest() %}<p>You are looking around as a guest. <a href="/login">Sign in</a> to keep your own ratings, lists and recommendations.</p>
+{% elif not recent %}<h2>Your library is empty</h2><p>Search a first title at the top of the page, then rate it or mark it as watched.</p>{% endif %}
+{% if releases %}{% call parts.rail("releases", "Latest releases", films_path ~ "/explore?sort=year&streaming=yes", "All new titles") %}{% for title in releases %}{{ parts.card(title, "Season %d"|format(title.season) if title.season else "") }}{% endfor %}{% endcall %}{% endif %}
+{% if recent %}{% call parts.rail("recent", "Last watched", films_path ~ "/library", "Full history") %}{% for title in recent %}{{ parts.card(title, title.last_watched_at|short_date) }}{% endfor %}{% endcall %}{% endif %}
 {% endblock %}

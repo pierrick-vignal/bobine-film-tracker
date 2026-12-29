@@ -20,9 +20,9 @@ SEASONS_PER_REQUEST = 15  # TMDB accepts 20 appended sub-requests at most
 PAGES_AT_ONCE = 5  # TMDB pages hold 20 titles
 CACHE_SECONDS = 3 * 3600
 MINIMUM_VOTES = 20  # leaves out titles hardly anyone has seen
-RELEASE_DAYS = 60  # how long a title counts as a latest release
-RELEASE_VOTES = 100
-RELEASES_PER_KIND = 5
+RELEASE_DAYS = 14  # how long a title counts as a latest release
+RELEASE_VOTES = 50
+RELEASES_PER_KIND = 10
 DIGITAL = 4  # TMDB release type: out of cinemas, on streaming or on demand
 
 STREAMING = ("flatrate", "free", "ads")  # subscription, free, free with ads
@@ -197,17 +197,26 @@ def trending() -> list[dict]:
     return cached("trending", load_trending)
 
 
-def latest_season(show: dict) -> dict | None:
-    """The last season that has started."""
+def latest_release(title: dict) -> dict:
+    """The day a film first left cinemas, or the last season that has started."""
+    film = title["media_type"] == "movie"
     try:
-        seasons = request(f"/tv/{show['tmdb_id']}").get("seasons", [])
+        answer = request(f"/movie/{title['tmdb_id']}/release_dates" if film
+                         else f"/tv/{title['tmdb_id']}")
     except TmdbError as error:
         if error.status != 404:
             raise
-        return None  # gone from TMDB: the other titles still count
-    started = [season for season in seasons if season["season_number"]
-               and "" < (season.get("air_date") or "") <= date.today().isoformat()]
-    return max(started, key=lambda season: season["air_date"], default=None)
+        return {"released": ""}  # gone from TMDB: the other titles still count
+    if film:
+        # Each country has its own date, sometimes months after the first one.
+        return {"released": min((release["release_date"][:10] for country in answer["results"]
+                                 for release in country["release_dates"]
+                                 if release["type"] == DIGITAL), default="")}
+    today = date.today().isoformat()
+    return max(({"released": season["air_date"], "season": season["season_number"]}
+                for season in answer.get("seasons", [])
+                if season["season_number"] and "" < (season.get("air_date") or "") <= today),
+               key=lambda season: season["released"], default={"released": ""})
 
 
 def load_releases() -> list[dict]:
@@ -234,16 +243,14 @@ def load_releases() -> list[dict]:
                             for media_type, query in calls])
     titles = unique(title for (media_type, _), payload in zip(calls, payloads)
                     for title in summaries(payload, media_type))
-    series = [title for title in titles if title["media_type"] == "show"]
     with ThreadPoolExecutor(20) as pool:
-        for title, season in zip(series, pool.map(latest_season, series)):
-            if season and season["air_date"] >= since:
-                title["season"] = season["season_number"]
+        found = [title | release for title, release in zip(titles, pool.map(latest_release, titles))
+                 if release["released"] >= since]
     kinds: dict[str, list[dict]] = {"film": [], "series": [], "anime": []}
-    for title in sorted(titles, key=lambda title: title["popularity"], reverse=True):
-        if (title["media_type"] == "movie" or "season" in title) and kind_of(title) in kinds:
+    for title in sorted(found, key=lambda title: title["popularity"], reverse=True):
+        if kind_of(title) in kinds:
             kinds[kind_of(title)].append(title)
-    rows = zip_longest(*(found[:RELEASES_PER_KIND] for found in kinds.values()))
+    rows = zip_longest(*(best[:RELEASES_PER_KIND] for best in kinds.values()))
     return [title for title in chain.from_iterable(rows) if title]
 
 

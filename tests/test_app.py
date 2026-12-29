@@ -443,7 +443,15 @@ def test_latest_releases_mix_the_best_of_each_kind(client, monkeypatch):
     soon = (today + timedelta(5)).isoformat()
     seasons = {21: [old, recent, soon], 22: [old], 23: [recent], 31: [recent], 32: [""]}
 
+    # First day out of cinemas in two countries.
+    films = {11: (old, recent), 12: (recent, soon), 13: (recent, recent), 14: ()}
+
     def request(path, key=None, **parameters):
+        if path.startswith("/movie/"):
+            return {"results": [{"release_dates": [
+                {"type": 3, "release_date": f"{old}T00:00:00.000Z"},
+                {"type": 4, "release_date": f"{day}T00:00:00.000Z"}]}
+                for day in films.get(int(path.split("/")[2]), ())]}
         if path.startswith("/tv/"):
             number = int(path.split("/")[-1])
             if number not in seasons:
@@ -458,12 +466,12 @@ def test_latest_releases_mix_the_best_of_each_kind(client, monkeypatch):
 
     monkeypatch.setattr(tmdb, "request", request)
     found = tmdb.load_releases()
-    assert [title["tmdb_id"] for title in found] == [11, 21, 31, 12, 23, 13, 14, 15]
+    assert [title["tmdb_id"] for title in found] == [12, 21, 31, 13, 23]
     assert [title.get("season") for title in found[:3]] == [None, 2, 1]
     monkeypatch.setenv("TMDB_API_KEY", "test")
     monkeypatch.setattr(tmdb, "trending", list)
     monkeypatch.setattr(tmdb, "releases", lambda: found)
-    assert "Series, season 2" in client.get("/bobine").text
+    assert ">Season 2<" in client.get("/bobine").text
 
 
 def test_trending_titles_survive_a_restart(client, monkeypatch):

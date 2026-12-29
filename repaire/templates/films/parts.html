@@ -22,7 +22,7 @@
     <span class="frame">{{ poster(title) }}{{ mine(title) }}</span>
     {{ scores(title) }}
     <span class="card-title">{{ title.title }}</span>
-    <span class="soft">{% if note %}{{ note }}{% else %}{{ kind_name(title) }}{% if title.year %}, {{ title.year }}{% endif %}{% endif %}</span>
+    {% if note %}<span class="soft">{{ note }}</span>{% endif %}
   </a>
   {% if title.tmdb_id and not guest() %}<div class="marks">
     {% if dismissable %}<button class="mark cross" data-dismiss title="Not interested" aria-label="Not interested in {{ title.title }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>{% endif %}
