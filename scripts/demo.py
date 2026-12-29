@@ -253,6 +253,7 @@ def replace_tmdb(titles: list[dict]) -> None:
     tmdb.on_streaming = lambda found: [title["tmdb_id"] % 5 > 0 for title in found]
     popular = sorted(titles, key=lambda title: -title["popularity"])
     tmdb.trending = lambda: [dict(title) for title in popular[:24]]
+    tmdb.releases = lambda: [dict(title) for title in popular[24:39]]
 
 
 def fill_accounts(connection, chance: random.Random) -> None:

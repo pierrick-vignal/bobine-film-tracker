@@ -6,13 +6,13 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
-from datetime import date
-from itertools import chain
+from datetime import date, timedelta
+from itertools import chain, zip_longest
 
 import httpx
 
 from ..config import TLS, root_dir, tmdb_key
-from .filters import ANIMATION, ANIME_LANGUAGES, CATALOGUE_SORTS, Filters
+from .filters import ANIMATION, ANIME_LANGUAGES, CATALOGUE_SORTS, Filters, kind_of
 
 BASE_URL = "https://api.themoviedb.org/3"
 NOT_FICTION = {10763, 10764, 10766, 10767}  # news, reality, soap operas, talk shows
@@ -20,6 +20,10 @@ SEASONS_PER_REQUEST = 15  # TMDB accepts 20 appended sub-requests at most
 PAGES_AT_ONCE = 5  # TMDB pages hold 20 titles
 CACHE_SECONDS = 3 * 3600
 MINIMUM_VOTES = 20  # leaves out titles hardly anyone has seen
+RELEASE_DAYS = 60  # how long a title counts as a latest release
+RELEASE_VOTES = 100
+RELEASES_PER_KIND = 5
+DIGITAL = 4  # TMDB release type: out of cinemas, on streaming or on demand
 
 STREAMING = ("flatrate", "free", "ads")  # subscription, free, free with ads
 
@@ -193,6 +197,60 @@ def trending() -> list[dict]:
     return cached("trending", load_trending)
 
 
+def latest_season(show: dict) -> dict | None:
+    """The last season that has started."""
+    try:
+        seasons = request(f"/tv/{show['tmdb_id']}").get("seasons", [])
+    except TmdbError as error:
+        if error.status != 404:
+            raise
+        return None  # gone from TMDB: the other titles still count
+    started = [season for season in seasons if season["season_number"]
+               and "" < (season.get("air_date") or "") <= date.today().isoformat()]
+    return max(started, key=lambda season: season["air_date"], default=None)
+
+
+def load_releases() -> list[dict]:
+    """Films just out of cinemas and series with a new season.
+
+    The most popular ones of each kind, one kind after the other.
+    """
+    today = date.today()
+    since, until = (today - timedelta(RELEASE_DAYS)).isoformat(), today.isoformat()
+    common = {"sort_by": "popularity.desc", "include_adult": "false",
+              "vote_count.gte": RELEASE_VOTES}
+    shows = common | {"air_date.gte": since, "air_date.lte": until}
+    searches = [
+        ("movie", common | {
+            "with_release_type": DIGITAL, "release_date.gte": since, "release_date.lte": until,
+            # Old films come out again all the time.
+            "primary_release_date.gte": (today - timedelta(365)).isoformat()}),
+        ("show", shows | {"without_genres": "|".join(map(str, (ANIMATION, *NOT_FICTION)))}),
+        ("show", shows | {"with_genres": ANIMATION}),
+    ]
+    calls = [(media_type, query | {"page": page}) for media_type, query in searches
+             for page in range(1, 4)]
+    payloads = request_all([("/discover/movie" if media_type == "movie" else "/discover/tv", query)
+                            for media_type, query in calls])
+    titles = unique(title for (media_type, _), payload in zip(calls, payloads)
+                    for title in summaries(payload, media_type))
+    series = [title for title in titles if title["media_type"] == "show"]
+    with ThreadPoolExecutor(20) as pool:
+        for title, season in zip(series, pool.map(latest_season, series)):
+            if season and season["air_date"] >= since:
+                title["season"] = season["season_number"]
+    kinds: dict[str, list[dict]] = {"film": [], "series": [], "anime": []}
+    for title in sorted(titles, key=lambda title: title["popularity"], reverse=True):
+        if (title["media_type"] == "movie" or "season" in title) and kind_of(title) in kinds:
+            kinds[kind_of(title)].append(title)
+    rows = zip_longest(*(found[:RELEASES_PER_KIND] for found in kinds.values()))
+    return [title for title in chain.from_iterable(rows) if title]
+
+
+def releases() -> list[dict]:
+    return cached("releases", load_releases)
+
+
 def new_releases(titles: list[dict]) -> list[dict]:
     """The recent titles among the trending ones, for the large pictures."""
     first_year = date.today().year - 1
@@ -201,11 +259,12 @@ def new_releases(titles: list[dict]) -> list[dict]:
 
 
 def warm_up() -> None:
-    """Load the home page list ahead of the first visit."""
+    """Load the home page lists ahead of the first visit."""
 
     def load() -> None:
         with suppress(TmdbError):  # the home page will try again and show the problem
             trending()
+            releases()
 
     if tmdb_key():
         threading.Thread(target=load, daemon=True).start()

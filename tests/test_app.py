@@ -351,13 +351,13 @@ def fake_tmdb(path, key=None, **parameters):
     if path.startswith("/discover"):
         return {"results": [ONE_PIECE | {"genre_ids": [16]}] if path.endswith("tv") else [],
                 "total_pages": 3}
-    if parameters["append_to_response"].startswith("season/"):
+    if parameters.get("append_to_response", "").startswith("season/"):
         return {"season/1": {"episodes": [
             {"season_number": 1, "episode_number": 1, "name": "Luffy", "air_date": "1999-10-20"}]}}
     return ONE_PIECE | {"overview": "Pirates.", "created_by": [{"name": "Oda"}],
             "recommendations": {"results": [{"id": 9, "name": "Naruto", "poster_path": "/n.jpg"}]},
             "genres": [{"id": 16, "name": "Animation"}], "origin_country": ["JP"],
-            "seasons": [{"season_number": 1}],
+            "seasons": [{"season_number": 1, "air_date": date.today().isoformat()}],
             "tagline": ""}
 
 
@@ -405,11 +405,14 @@ def test_home_shows_the_eye_on_a_watched_title(client, base, monkeypatch):
         "year": date.today().year, "backdrop_path": "/b.jpg"}
     monkeypatch.setenv("TMDB_API_KEY", "test")
     monkeypatch.setattr(tmdb, "trending", lambda: [dict(recent)])
+    monkeypatch.setattr(tmdb, "releases", list)
     assert 'class="watched"' not in client.get("/bobine").text
     library.rate(base, library.save_title(base, recent), 8)
     base.commit()
     page = client.get("/bobine").text
-    assert 'class="watched" role="img" aria-label="Watched"' in page
+    # On the large picture and on its small one.
+    assert page.count('class="watched" role="img" aria-label="Watched"') == 2
+    assert '<span class="corner"><span class="score mine" title="My rating">8<' in page
     assert "Seen</span>" not in page
 
 
@@ -432,6 +435,35 @@ def test_cinema_only_titles_are_not_trending(monkeypatch):
 
     monkeypatch.setattr(tmdb, "request", request)
     assert [title["tmdb_id"] for title in tmdb.load_trending()] == [2]
+
+
+def test_latest_releases_mix_the_best_of_each_kind(client, monkeypatch):
+    today = date.today()
+    recent, old = (today - timedelta(5)).isoformat(), (today - timedelta(400)).isoformat()
+    soon = (today + timedelta(5)).isoformat()
+    seasons = {21: [old, recent, soon], 22: [old], 23: [recent], 31: [recent], 32: [""]}
+
+    def request(path, key=None, **parameters):
+        if path.startswith("/tv/"):
+            number = int(path.split("/")[-1])
+            if number not in seasons:
+                raise tmdb.TmdbError("gone", 404)
+            return {"seasons": [{"season_number": 0, "air_date": recent}] + [
+                {"season_number": place, "air_date": day}
+                for place, day in enumerate(seasons[number], 1)]}
+        first, genre = (10, 18) if path.endswith("movie") else (
+            (30, 16) if "with_genres" in parameters else (20, 18))
+        return {"results": [{"id": first + n, "name": str(first + n), "genre_ids": [genre],
+                             "popularity": 100 - n} for n in range(1, 8)]}
+
+    monkeypatch.setattr(tmdb, "request", request)
+    found = tmdb.load_releases()
+    assert [title["tmdb_id"] for title in found] == [11, 21, 31, 12, 23, 13, 14, 15]
+    assert [title.get("season") for title in found[:3]] == [None, 2, 1]
+    monkeypatch.setenv("TMDB_API_KEY", "test")
+    monkeypatch.setattr(tmdb, "trending", list)
+    monkeypatch.setattr(tmdb, "releases", lambda: found)
+    assert "Series, season 2" in client.get("/bobine").text
 
 
 def test_trending_titles_survive_a_restart(client, monkeypatch):

@@ -56,15 +56,15 @@ def complete(database: Database, titles: list[dict]) -> list[dict]:
 
 @router.get("")
 def home(request: Request, database: Database):
-    new, trending, error = [], [], ""
+    new, releases, error = [], [], ""
     if config.tmdb_key():
         try:
-            trending = complete(database, tmdb.trending()[:40])
-            new = tmdb.new_releases(trending)[:8]
+            new = complete(database, tmdb.new_releases(tmdb.trending()[:40])[:8])
+            releases = complete(database, tmdb.releases())
         except tmdb.TmdbError as problem:
             error = str(problem)
     return page(
-        request, "home", "home", error=error, new=new, trending=trending,
+        request, "home", "home", error=error, new=new, releases=releases,
         suggestions=[title for title in recommendations.recommend(database)
                      if not title["planned"]][:20],
         missing=recommendations.missing_ratings(database),
