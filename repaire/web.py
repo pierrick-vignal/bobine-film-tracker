@@ -56,11 +56,14 @@ def logo(name: str) -> str | None:
     """Address of the logo of a platform, when data/logos holds one named after it.
 
     "Northbank · Savings" uses northbank.png. Logos belong to their owners, so none is published.
+    The time of the file is part of the address: a new picture shows up at once.
     """
     plain = unicodedata.normalize("NFKD", name.split(" · ")[0]).encode("ascii", "ignore").decode()
     slug = re.sub("[^a-z0-9]+", "-", plain.lower()).strip("-")
     path = config.data_dir() / "logos" / f"{slug}.png"
-    return f"{config.MONEY_PATH}/logos/{path.name}" if slug and path.is_file() else None
+    if not slug or not path.is_file():
+        return None
+    return f"{config.MONEY_PATH}/logos/{path.name}?v={path.stat().st_mtime_ns}"
 
 
 templates = Jinja2Templates(directory=config.PACKAGE_DIR / "templates")

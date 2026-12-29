@@ -1,3 +1,5 @@
+import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from inspect import iscoroutinefunction
@@ -163,7 +165,7 @@ def test_edit_and_delete(client, base):
     client.post(f"/coffre/accounts/{account_id}", data=ACCOUNT | {
         "status": "leaving", "next_step": "Leave", "next_date": "2099-01-01"})
     assert "After 1 Jan 2099" in client.get("/coffre/todo").text
-    assert "after 1 Jan 2099" in client.get(f"/coffre/accounts/{account_id}").text
+    assert "After 1 Jan 2099" in client.get(f"/coffre/accounts/{account_id}").text
     client.post(f"/coffre/accounts/{account_id}/entries/delete", data={"day": "2026-01-02"})
     assert [point["value"] for point in portfolio.history(base)] == [100]
     client.post(f"/coffre/accounts/{account_id}/delete")
@@ -304,8 +306,11 @@ def test_only_the_logos_of_the_folder_are_served(client, tmp_path):
     folder.mkdir()
     (folder / "northlend.png").write_bytes(b"picture")
     add(client, name="Northlend · Savings")
-    assert '<img class="logo" src="/coffre/logos/northlend.png"' in client.get(
-        "/coffre/accounts").text
+    address = re.compile(r'<img class="logo" src="(/coffre/logos/northlend\.png\?v=\d+)"')
+    before = address.search(client.get("/coffre/accounts").text)[1]
+    assert client.get(before).content == b"picture"
+    os.utime(folder / "northlend.png", (1, 1))
+    assert address.search(client.get("/coffre/accounts").text)[1] != before
     assert client.get("/coffre/logos/northlend.png").content == b"picture"
     for name in ("other.png", "..%2Frepaire.db", "..%5Crepaire.db"):
         assert client.get(f"/coffre/logos/{name}").status_code == 404
@@ -691,7 +696,10 @@ def test_details_of_a_task(client, base):
     client.post(f"/coffre/accounts/{account}/step/details", data={
         "stage": "Message sent", "upcoming": " Read the answer "})
     page = client.get("/coffre/todo").text
-    assert ">Read the answer<" in page and "Two &lt;b&gt;banks" in page
+    assert ">Read the answer<" in page and f'/coffre/accounts/{account}#todo"' in page
+    assert "textarea" not in page  # the list only shows the tasks
+    page = client.get(f"/coffre/accounts/{account}").text
+    assert '<dd>Message sent' in page and "Compare fees" not in page  # a task without platform
     client.post(f"/coffre/accounts/{account}/step/done", data={"step": "Ask for a refund"})
     assert known()["Ask for a refund"]["stage"] == "Message sent"  # kept once done
     client.post(f"/coffre/todo/{task_id}/details", data={"notes": " "})
@@ -709,7 +717,7 @@ def test_the_day_to_check_comes_first(client, base):
     left, _ = portfolio.to_do(base, portfolio.accounts(base))
     assert [task["label"] for task in left] == ["Leave", "Compare fees"]
     page = client.get("/coffre/todo").text
-    assert "Check on 5 Jan 2099" in page and "<dd>31 Aug 2099" in page
+    assert "Check on 5 Jan 2099" in page and "After 31 Aug 2099" in page
     assert portfolio.accounts(base)[0]["next_date"] == "2099-08-31"  # the availability is the same
     client.post(f"/coffre/todo/{left[1]['id']}/details", data={"check_on": "2099-01-01"})
     assert "Check on 1 Jan 2099" in client.get("/coffre/todo").text

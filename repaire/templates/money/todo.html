@@ -1,36 +1,12 @@
 {% extends "money/layout.html" %}
 {% block title %}To do – {{ money_name }}{% endblock %}
-{% macro describe(task, base) %}
-<form method="post" action="{{ base }}/details">
-  <label>Current step<textarea name="stage" rows="1">{{ task.details.stage if task.details }}</textarea></label>
-  <label>Next action<textarea name="upcoming" rows="1">{{ task.details.upcoming if task.details }}</textarea></label>
-  <label class="wide">Notes<textarea name="notes" rows="2">{{ task.details.notes if task.details }}</textarea></label>
-  <label>Check on<input name="check_on" type="date" value="{{ task.check or "" }}"></label>
-  <button aria-label="Save the details: {{ task.label }}">Save</button>
-</form>
-{% endmacro %}
 {% macro item(task) %}
 {% set base = "%s/todo/%d"|format(money_path, task.id) if task.id else "%s/accounts/%d/step"|format(money_path, task.account.id) %}
-{% set day = task.check or task.after %}
-{% set written = task.details and (task.details.stage or task.details.upcoming or task.details.notes) %}
 <li{% if task.done_on %} class="done"{% endif %}>
   <form method="post" action="{{ base }}/done">{% if not task.id %}<input type="hidden" name="step" value="{{ task.label }}">{% endif %}<button class="tick" aria-label="{{ "To do again" if task.done_on else "Done" }}: {{ task.label }}{% if task.account %}, {{ task.account.name }}{% endif %}"></button></form>
-  <details id="{{ "task-%d"|format(task.id) if task.id else "step-%d"|format(task.account.id) }}">
-    <summary><strong>{{ task.label }}</strong>{% if written and task.details.upcoming and not task.done_on %}<span class="soft">{{ task.details.upcoming }}</span>{% endif %}</summary>
-  </details>
-  <span class="platform">{% if task.account %}<a href="{{ parts.link(task.account.id) }}">{{ parts.logo(task.account.name, task.account.category) }}{{ task.account.name }}</a>{{ parts.site(task.account) }}{% endif %}</span>
-  <span class="soft">{% if task.done_on %}Done on {{ task.done_on|short_date }}{% elif day %}{% set ready = day <= today %}<span{% if ready %} class="ready"{% endif %}>{% if task.check %}{{ "To check since" if ready else "Check on" }}{% else %}{{ "Ready since" if ready else "After" }}{% endif %} {{ day|short_date }}</span>{% endif %}</span>
-  <div class="about">
-    {% if written or (task.check and task.after) %}
-    <dl>
-      {% if written %}{% for title, text in (("Current step", task.details.stage), ("Next action", task.details.upcoming), ("Notes", task.details.notes)) if text %}<div{% if title == "Notes" %} class="wide"{% endif %}><dt>{{ title }}</dt><dd>{{ text }}</dd></div>{% endfor %}{% endif %}
-      {% if task.check and task.after %}<div><dt>Ends after</dt><dd>{{ task.after|short_date }}</dd></div>{% endif %}
-    </dl>
-    <details><summary>Edit</summary>{{ describe(task, base) }}</details>
-    {% else %}{{ describe(task, base) }}{% endif %}
-    {% if task.id %}<form method="post" action="{{ base }}/delete"><button class="quiet" aria-label="Delete: {{ task.label }}">Delete</button></form>
-    {% else %}<a href="{{ money_path }}/accounts/{{ task.account.id }}#next_step">Change the step of {{ task.account.name }}</a>{% endif %}
-  </div>
+  <div>{% if task.account %}<a class="whole" href="{{ parts.link(task.account.id) }}#todo"><strong>{{ task.label }}</strong></a>{% else %}<strong>{{ task.label }}</strong>{% endif %}{% if task.details and task.details.upcoming and not task.done_on %}<span class="soft">{{ task.details.upcoming }}</span>{% endif %}</div>
+  <span class="platform">{% if task.account %}{{ parts.logo(task.account) }}<a href="{{ parts.link(task.account.id) }}">{{ task.account.name }}</a>{% endif %}</span>
+  <span class="soft">{% if task.done_on %}Done on {{ task.done_on|short_date }}{% else %}{{ parts.days(task, today) }}{% endif %}</span>
 </li>
 {% endmacro %}
 {% block main %}
