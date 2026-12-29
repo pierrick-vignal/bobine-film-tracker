@@ -443,15 +443,18 @@ def test_latest_releases_mix_the_best_of_each_kind(client, monkeypatch):
     soon = (today + timedelta(5)).isoformat()
     seasons = {21: [old, recent, soon], 22: [old], 23: [recent], 31: [recent], 32: [""]}
 
-    # First day out of cinemas in two countries.
+    # Days it came out on disc, then on streaming, in France.
     films = {11: (old, recent), 12: (recent, soon), 13: (recent, recent), 14: ()}
 
     def request(path, key=None, **parameters):
         if path.startswith("/movie/"):
-            return {"results": [{"release_dates": [
-                {"type": 3, "release_date": f"{old}T00:00:00.000Z"},
-                {"type": 4, "release_date": f"{day}T00:00:00.000Z"}]}
-                for day in films.get(int(path.split("/")[2]), ())]}
+            days = films.get(int(path.split("/")[2]), ())
+            return {"results": [
+                {"iso_3166_1": "US", "release_dates": [
+                    {"type": 4, "release_date": f"{old}T00:00:00.000Z"}]},
+                {"iso_3166_1": "FR", "release_dates": [
+                    {"type": kind, "release_date": f"{day}T00:00:00.000Z"}
+                    for kind, day in zip((3, 5, 4), (old, *days))]}]}
         if path.startswith("/tv/"):
             number = int(path.split("/")[-1])
             if number not in seasons:

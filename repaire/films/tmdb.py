@@ -23,7 +23,8 @@ MINIMUM_VOTES = 20  # leaves out titles hardly anyone has seen
 RELEASE_DAYS = 14  # how long a title counts as a latest release
 RELEASE_VOTES = 50
 RELEASES_PER_KIND = 10
-DIGITAL = 4  # TMDB release type: out of cinemas, on streaming or on demand
+AT_HOME = (4, 5)  # TMDB release types: digital, disc
+COUNTRY = "FR"  # whose release dates count for films
 
 STREAMING = ("flatrate", "free", "ads")  # subscription, free, free with ads
 
@@ -198,7 +199,7 @@ def trending() -> list[dict]:
 
 
 def latest_release(title: dict) -> dict:
-    """The day a film first left cinemas, or the last season that has started."""
+    """The day a film could first be watched at home, or the last season that has started."""
     film = title["media_type"] == "movie"
     try:
         answer = request(f"/movie/{title['tmdb_id']}/release_dates" if film
@@ -208,10 +209,11 @@ def latest_release(title: dict) -> dict:
             raise
         return {"released": ""}  # gone from TMDB: the other titles still count
     if film:
-        # Each country has its own date, sometimes months after the first one.
+        # The first one: a film gets a new digital date when it reaches a subscription.
         return {"released": min((release["release_date"][:10] for country in answer["results"]
+                                 if country["iso_3166_1"] == COUNTRY
                                  for release in country["release_dates"]
-                                 if release["type"] == DIGITAL), default="")}
+                                 if release["type"] in AT_HOME), default="")}
     today = date.today().isoformat()
     return max(({"released": season["air_date"], "season": season["season_number"]}
                 for season in answer.get("seasons", [])
@@ -220,7 +222,7 @@ def latest_release(title: dict) -> dict:
 
 
 def load_releases() -> list[dict]:
-    """Films just out of cinemas and series with a new season.
+    """Films that can now be watched at home and series with a new season.
 
     The most popular ones of each kind, one kind after the other.
     """
@@ -231,7 +233,8 @@ def load_releases() -> list[dict]:
     shows = common | {"air_date.gte": since, "air_date.lte": until}
     searches = [
         ("movie", common | {
-            "with_release_type": DIGITAL, "release_date.gte": since, "release_date.lte": until,
+            "region": COUNTRY, "with_release_type": "|".join(map(str, AT_HOME)),
+            "release_date.gte": since, "release_date.lte": until,
             # Old films come out again all the time.
             "primary_release_date.gte": (today - timedelta(365)).isoformat()}),
         ("show", shows | {"without_genres": "|".join(map(str, (ANIMATION, *NOT_FICTION)))}),
