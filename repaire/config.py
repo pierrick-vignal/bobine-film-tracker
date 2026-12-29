@@ -3,7 +3,10 @@
 import json
 import os
 import threading
+from contextvars import ContextVar
 from pathlib import Path
+
+import httpx
 
 HUB_NAME = "Repaire"
 FILMS_NAME = "Bobine"
@@ -11,18 +14,44 @@ MONEY_NAME = "Coffre"
 FILMS_PATH = "/bobine"
 MONEY_PATH = "/coffre"
 
+GUEST = "guest"  # folder shared by the visitors without an account
+
 HOST = "127.0.0.1"
 PORT = 8484
 
 PACKAGE_DIR = Path(__file__).parent
+
+# Shared by every client: loading the certificates takes a third of a second each time.
+TLS = httpx.create_ssl_context()
 
 
 # Windows refuses to swap a file that another thread is reading.
 settings_lock = threading.RLock()
 
 
-def data_dir() -> Path:
+# Folder of the person signed in, when the app is online with an account for each person.
+account_dir: ContextVar[Path | None] = ContextVar("account_dir", default=None)
+
+
+def online() -> bool:
+    """REPAIRE_HOST is the public name of the server, such as bobine.example.com."""
+    return bool(os.environ.get("REPAIRE_HOST"))
+
+
+def guest() -> bool:
+    """Online, a visitor without an account: they look around and save nothing."""
+    folder = account_dir.get()
+    return folder is not None and folder.name == GUEST
+
+
+def root_dir() -> Path:
     path = Path(os.environ.get("REPAIRE_DATA", PACKAGE_DIR.parent / "data"))
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def data_dir() -> Path:
+    path = account_dir.get() or root_dir()
     path.mkdir(parents=True, exist_ok=True)
     return path
 

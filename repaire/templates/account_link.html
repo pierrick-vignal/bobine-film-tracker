@@ -1,0 +1,2 @@
+{% if guest() %}<a class="button" href="/login">Sign in</a>
+{% else %}{% with name = request.state.account.name %}<a class="icon member" href="{{ films_path }}/settings" title="Signed in as {{ name }}" aria-label="Settings, signed in as {{ name }}"{% if section == "settings" %} aria-current="page"{% endif %}>{{ name[0]|upper }}</a>{% endwith %}{% endif %}

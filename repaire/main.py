@@ -1,14 +1,16 @@
 """The hub: home page, shared middleware and one router per app."""
 
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import config
+from . import accounts, config
 from . import database as db
 from .database import Database
 from .films import enrichment, library, tmdb
@@ -20,11 +22,18 @@ from .web import templates
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    db.initialise()
-    db.backup()
-    enrichment.start()
+    if config.online():  # the host takes the backups
+        # shortcut: titles are refreshed at start only, add a daily run if the server never sleeps.
+        for account_id in (*accounts.everyone(), config.GUEST):
+            with accounts.using(account_id):
+                db.initialise()
+                enrichment.start()
+    else:
+        db.initialise()
+        db.backup()
+        enrichment.start()
+        banks.start()
     tmdb.warm_up()
-    banks.start()
     yield
     enrichment.stopping.set()
     banks.stopping.set()
@@ -32,8 +41,39 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title=config.HUB_NAME, lifespan=lifespan, docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=config.PACKAGE_DIR / "static"), name="static")
+app.include_router(accounts.router)
 app.include_router(films_router)
 app.include_router(money_router)
+
+
+# Coffre waits for its own version with accounts. The others act on the computer of the server.
+LOCAL_ONLY = (config.MONEY_PATH, "/stop", config.FILMS_PATH + "/settings/key",
+              config.FILMS_PATH + "/settings/backup")
+WITHOUT_ACCOUNT = ("/login", "/join", "/health", "/static/", "/robots.txt")
+GUEST_PAGES = tuple(config.FILMS_PATH + path for path in ("/explore", "/title/", "/tmdb/"))
+
+
+def open_to_guests(request: Request) -> bool:
+    path = request.url.path
+    return path.startswith(WITHOUT_ACCOUNT) or request.method != "POST" and (
+        path in ("/", config.FILMS_PATH) or path.startswith(GUEST_PAGES))
+
+
+@app.middleware("http")
+async def choose_account(request: Request, call_next):
+    """Online, only the pages listed above open without an account, and nothing is saved."""
+    if not config.online():
+        return await call_next(request)
+    if request.url.path.startswith(LOCAL_ONLY):
+        return PlainTextResponse("This page does not exist.", status_code=404)
+    account = accounts.signed_in(request.cookies.get(accounts.COOKIE))
+    if account is None and not open_to_guests(request):
+        if request.method == "POST":
+            return PlainTextResponse("Sign in first.", status_code=401)
+        return RedirectResponse("/login", status_code=303)
+    request.state.account = account
+    with accounts.using(account["id"] if account else config.GUEST):
+        return await call_next(request)
 
 
 @app.middleware("http")
@@ -46,7 +86,9 @@ async def refuse_foreign_forms(request: Request, call_next):
     return await call_next(request)
 
 
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+app.add_middleware(GZipMiddleware, compresslevel=5)  # pages are ten times lighter
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=[
+    "127.0.0.1", "localhost", *filter(None, [os.environ.get("REPAIRE_HOST")])])
 
 
 @app.exception_handler(HTTPException)
@@ -64,6 +106,12 @@ def hub(request: Request, database: Database):
         "money": portfolio.totals(portfolio.accounts(database)),
         "can_stop": hasattr(app.state, "server"),
     })
+
+
+@app.get("/robots.txt")
+def robots() -> PlainTextResponse:
+    """Search engines would open every title, and ask TMDB for each."""
+    return PlainTextResponse("User-agent: *\nDisallow: /\n")
 
 
 @app.get("/health")

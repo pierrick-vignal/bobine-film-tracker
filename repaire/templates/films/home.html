@@ -30,6 +30,7 @@
 </section>
 {% endif %}
 {% if recent %}{% call parts.rail("recent", "Last watched", films_path ~ "/library", "Full history") %}{% for title in recent %}{{ parts.card(title, title.last_watched_at|short_date) }}{% endfor %}{% endcall %}
-{% else %}<h2>Your library is empty</h2><p>Import your Trakt export from the <a href="{{ films_path }}/settings">settings</a>, or search a first title at the top of the page.</p>{% endif %}
+{% elif guest() %}<p>You are looking around as a guest. <a href="/login">Sign in</a> to keep your own ratings, lists and recommendations.</p>
+{% else %}<h2>Your library is empty</h2><p>Search a first title at the top of the page, then rate it or mark it as watched.</p>{% endif %}
 {% if trending %}{% call parts.rail("trending", "Most watched this week", films_path ~ "/explore?sort=trending&streaming=yes", "All trending titles") %}{% for title in trending %}{{ parts.card(title) }}{% endfor %}{% endcall %}{% endif %}
 {% endblock %}

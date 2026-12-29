@@ -11,7 +11,7 @@ import httpx
 
 from .. import config
 
-client = httpx.Client(timeout=30)
+client = httpx.Client(timeout=30, verify=config.TLS)
 
 # What a connection is waiting for, by state. No state: it works. Any other one: it is lost.
 NEEDS = {None: ""} | dict.fromkeys(

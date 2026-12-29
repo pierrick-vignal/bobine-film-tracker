@@ -7,8 +7,10 @@ from datetime import datetime
 
 import httpx
 
+from .. import config
+
 ADDRESS = "https://www.ls-tc.de/_rpc/json"
-client = httpx.Client(timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+client = httpx.Client(timeout=20, headers={"User-Agent": "Mozilla/5.0"}, verify=config.TLS)
 
 
 def ask(path: str, **fields):

@@ -24,7 +24,7 @@
     <span class="card-title">{{ title.title }}</span>
     <span class="soft">{% if note %}{{ note }}{% else %}{{ kind_name(title) }}{% if title.year %}, {{ title.year }}{% endif %}{% endif %}</span>
   </a>
-  {% if title.tmdb_id %}<div class="marks">
+  {% if title.tmdb_id and not guest() %}<div class="marks">
     {% if dismissable %}<button class="mark cross" data-dismiss title="Not interested" aria-label="Not interested in {{ title.title }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>{% endif %}
     <button class="mark" data-mark="seen" aria-pressed="{{ 'true' if seen else 'false' }}" title="Watched" aria-label="Watched: {{ title.title }}">{{ eye() }}</button>
     <button class="mark" data-mark="planned" aria-pressed="{{ 'true' if planned else 'false' }}" title="Watchlist" aria-label="Watchlist: {{ title.title }}">{{ bookmark() }}</button>
@@ -78,7 +78,7 @@
       {% if criteria.text %}<input type="hidden" name="title" value="{{ criteria.text }}">
       {% elif sorts %}
       <fieldset class="sort"><legend>Sort</legend>
-        <select name="sort" aria-label="Sort by">{% for key, value in sorts.items() %}<option value="{{ key }}"{% if criteria.sort == key %} selected{% endif %}>{{ value[0] }}</option>{% endfor %}</select>
+        <select name="sort" aria-label="Sort by">{% for key, value in sorts.items() if key != "estimate" or not guest() %}<option value="{{ key }}"{% if criteria.sort == key %} selected{% endif %}>{{ value[0] }}</option>{% endfor %}</select>
         <label title="Low to high"><input type="checkbox" name="order" value="asc" aria-label="Low to high"{% if criteria.ascending %} checked{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5.500 13.500 12 20l6.500-6.500"/></svg></label>
       </fieldset>
       {% endif %}
@@ -86,7 +86,7 @@
         {% for key, label in options.KINDS.items() %}{{ chip("type", key, label, key in criteria.kinds) }}{% endfor %}
       </fieldset>
       {% if page == "library" %}{{ slider("rating", "My rating", criteria, options) }}
-      {% elif page == "explore" %}{{ slider("estimate", "Estimated for me", criteria, options, 0.5) }}{% endif %}
+      {% elif page == "explore" and not guest() %}{{ slider("estimate", "Estimated for me", criteria, options, 0.5) }}{% endif %}
       {{ slider("public", "Public rating", criteria, options, 0.5) }}
       <fieldset><legend>Year</legend>
         <input type="number" name="year_from" min="1880" max="2100" placeholder="From" aria-label="From year" value="{{ criteria.year_from or '' }}">
@@ -95,8 +95,8 @@
       {% if page == "explore" %}
       <fieldset class="chips"><legend>Show</legend>
         {{ chip("streaming", "yes", "Streaming", criteria.streaming) }}
-        {{ chip("hide_seen", "yes", "Hide watched", criteria.hide_seen) }}
-        {{ chip("hide_planned", "yes", "Hide watchlist", criteria.hide_planned) }}
+        {% if not guest() %}{{ chip("hide_seen", "yes", "Hide watched", criteria.hide_seen) }}
+        {{ chip("hide_planned", "yes", "Hide watchlist", criteria.hide_planned) }}{% endif %}
       </fieldset>
       {% endif %}
       <div class="last">

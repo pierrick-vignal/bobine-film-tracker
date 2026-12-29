@@ -6,8 +6,9 @@ history over. Built with FastAPI, SQLite and the [TMDB](https://www.themoviedb.o
 
 ![Home page: new titles on streaming, then recommendations](docs/img/home.jpg)
 
-> **Scope.** One user, on their own computer: there is no login, and the server only answers
-> to that computer. It is not deployed anywhere. The screenshots show real
+> **Scope.** By default, one user on their own computer: there is no login, and the server only
+> answers to that computer. An [online mode](#online-mode) gives each person an account: I
+> run it for a few friends. The screenshots show real
 > titles from TMDB with random ratings, not my library. The rating estimate is only slightly better than simple
 > baselines, see [Results](#results).
 
@@ -29,8 +30,12 @@ With a real library:
 uv run python launch.pyw          # http://127.0.0.1:8484/bobine
 ```
 
-Then, in the settings page, add a free [TMDB key](https://www.themoviedb.org/settings/api) and import
-a Trakt export. On Windows, a shortcut to `pythonw launch.pyw` starts the app without a terminal.
+Then add a free [TMDB key](https://www.themoviedb.org/settings/api) in the settings page. On Windows, a
+shortcut to `pythonw launch.pyw` starts the app without a terminal. To bring a Trakt export in:
+
+```bash
+uv run python -m repaire.films.trakt_import export.zip
+```
 
 ## Features
 
@@ -127,6 +132,31 @@ deposits, not as gains. Some banks are only read when the user signs in: between
 shares follow their market price. The other values are typed by hand. The client secret is never
 saved, and the access token stays in `data/settings.json`.
 
+## Online mode
+
+Bobine can be shared with a few people. Visitors without an account can browse the catalogue, and
+save nothing. Each account has its own SQLite file, so the pages and the
+queries are the same as on one computer. Setting `REPAIRE_HOST` turns this mode on:
+
+| Variable | Meaning |
+|---|---|
+| `REPAIRE_HOST` | Public name of the server, such as `bobine.example.com` |
+| `REPAIRE_INVITE` | Secret of the invitation link: `/join?invite=<secret>`. Without it, nobody can join |
+| `TMDB_API_KEY` | Key used for everyone |
+| `REPAIRE_DATA` | Folder that holds the accounts and the libraries |
+
+```bash
+IP=0.0.0.0 PORT=8000 sh scripts/serve.sh   # reads these variables from .env
+```
+
+It must run behind a proxy that provides HTTPS: the session cookie is refused otherwise. A device stays
+signed in for a year. Passwords are hashed with scrypt, and ten wrong ones block an account for
+15 minutes. No email is asked, so a forgotten password is replaced on the server, with
+`python -m repaire.accounts <name>`. Coffre, the TMDB key and the backup folder are closed in this
+mode, and backups are left to the host.
+
+To bring a local library online, `scripts/films_only.py` copies it without anything from Coffre.
+
 ## Tests
 
 ```bash
@@ -142,12 +172,12 @@ Linux and Windows. The browser script has no automated test.
 - A series that has been started counts as seen: there is no per-episode tracking.
 - All the lists of a Trakt export are merged into a single watchlist.
 - The TMDB key, the library and the account values are stored unencrypted in `data/`, which is not versioned.
-- An authentication layer would be needed before putting it online.
+- Coffre has no online mode yet.
 
 ## Layout
 
 ```
-repaire/            hub page, settings, database and backups
+repaire/            hub page, accounts, settings, database and backups
 repaire/films/      Bobine: import, TMDB client, filters, statistics, recommendations
 repaire/money/      Coffre: accounts, values over time, charts
 repaire/templates/  Jinja pages

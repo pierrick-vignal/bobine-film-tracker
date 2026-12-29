@@ -20,7 +20,7 @@ async function loadPage(url, options) {
     alert("Something went wrong in the app. Try again.");
     return null;
   } catch {
-    alert("The app is off. Start it again from the desktop shortcut.");
+    alert("The app is not answering. Check your connection, or start it again if it runs on this computer.");
     return null;
   } finally {
     if (options) sending = false;
@@ -118,6 +118,7 @@ document.addEventListener("click", async (event) => {
     // reported below, like any other failure
   }
   button.removeAttribute("aria-busy");
+  if (response?.status === 401) return location.assign("/login");
   if (!response?.ok) {
     alert("Nothing was saved. Check that the app is on and that you are online.");
     return;

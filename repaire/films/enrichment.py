@@ -3,16 +3,24 @@
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import closing
+from contextvars import copy_context
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from .. import config
 from .. import database as db
 from . import tmdb
 from .library import now, save_details
 
-progress = {"running": False, "done": 0, "total": 0, "error": ""}
+states: dict[Path, dict] = {}  # one per data folder
 lock = threading.Lock()
+one_at_a_time = threading.Lock()  # TMDB limits the requests of a whole server
 stopping = threading.Event()
+
+
+def progress() -> dict:
+    return states.setdefault(
+        config.data_dir(), {"running": False, "done": 0, "total": 0, "error": ""})
 
 
 def outdated_titles(database) -> list:
@@ -32,20 +40,21 @@ def outdated_titles(database) -> list:
 
 def run() -> None:
     try:
-        with closing(db.connect()) as database:
+        with one_at_a_time, closing(db.connect()) as database:
             # Look again after each round: an import may have added titles meanwhile.
             while (rows := outdated_titles(database)) and refresh(database, rows):
                 pass
     except Exception as error:
-        progress["error"] = f"The update stopped: {error}"
+        progress()["error"] = f"The update stopped: {error}"
         raise
     finally:
-        progress["running"] = False
+        progress()["running"] = False
 
 
 def refresh(database, rows: list) -> bool:
     """Update these titles. Tell whether it went to the end."""
-    progress["total"] += len(rows)
+    state = progress()
+    state["total"] += len(rows)
     with ThreadPoolExecutor(6) as pool:
         tasks = {pool.submit(tmdb.details, row["media_type"], row["tmdb_id"]): row
                  for row in rows}
@@ -61,19 +70,19 @@ def refresh(database, rows: list) -> bool:
             except tmdb.TmdbError as error:
                 if error.status != 404:
                     pool.shutdown(wait=False, cancel_futures=True)
-                    progress["error"] = str(error)
+                    state["error"] = str(error)
                     return False
                 with database:  # gone from TMDB: do not ask again every time
                     database.execute("UPDATE titles SET details_updated_at = ? WHERE id = ?",
                                      (now(), row["id"]))
-            progress["done"] += 1
+            state["done"] += 1
     return True
 
 
 def start() -> None:
     with lock:
-        if progress["running"] or not config.tmdb_key():
+        if progress()["running"] or not config.tmdb_key():
             return
-        progress.update(running=True, done=0, total=0, error="")
+        progress().update(running=True, done=0, total=0, error="")
         stopping.clear()
-    threading.Thread(target=run, daemon=True).start()
+    threading.Thread(target=copy_context().run, args=(run,), daemon=True).start()

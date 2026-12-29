@@ -1,5 +1,6 @@
 """Small client for The Movie Database: search, trends and full details."""
 
+import json
 import threading
 import time
 from collections.abc import Callable
@@ -10,7 +11,7 @@ from itertools import chain
 
 import httpx
 
-from ..config import tmdb_key
+from ..config import TLS, root_dir, tmdb_key
 from .filters import ANIMATION, ANIME_LANGUAGES, CATALOGUE_SORTS, Filters
 
 BASE_URL = "https://api.themoviedb.org/3"
@@ -23,7 +24,7 @@ MINIMUM_VOTES = 20  # leaves out titles hardly anyone has seen
 STREAMING = ("flatrate", "free", "ads")  # subscription, free, free with ads
 
 # One client keeps its connections open, much faster than one per request.
-client = httpx.Client(base_url=BASE_URL, timeout=20)
+client = httpx.Client(base_url=BASE_URL, timeout=20, verify=TLS)
 cache: dict[str, tuple[float, list[dict]]] = {}
 refreshing: set[str] = set()
 
@@ -134,17 +135,29 @@ def discover(filters: Filters) -> tuple[list[dict], bool]:
 
 
 def cached(name: str, load: Callable[[], list[dict]]) -> list[dict]:
-    """Keep a list for a few hours. An old one is served while a new one loads."""
+    """Keep a list for a few hours. An old one is served while a new one loads.
+
+    A copy on disk spares a hundred requests to TMDB each time the app starts.
+    """
+    path = root_dir() / f"{name}.json"
 
     def refresh() -> None:
         try:
             cache[name] = (time.time(), load())
+            temporary = path.with_suffix(".tmp")
+            with suppress(OSError):  # the list is still in memory
+                temporary.write_text(json.dumps(cache[name]), "utf-8")
+                temporary.replace(path)
         finally:
             refreshing.discard(name)
 
     if name not in cache:
-        refresh()
-    elif time.time() - cache[name][0] > CACHE_SECONDS and name not in refreshing:
+        try:
+            saved_at, titles = json.loads(path.read_text("utf-8"))
+            cache[name] = (saved_at, titles)
+        except (OSError, ValueError):
+            refresh()
+    if time.time() - cache[name][0] > CACHE_SECONDS and name not in refreshing:
         refreshing.add(name)
         threading.Thread(target=refresh, daemon=True).start()
     return [dict(title) for title in cache[name][1]]

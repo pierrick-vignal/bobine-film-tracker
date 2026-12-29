@@ -6,14 +6,15 @@
 <header class="bar">
   <a class="brand" href="{{ films_path }}"><img src="/static/films.svg" alt="">{{ films_name }}</a>
   <nav>
-    {% for key, label in [("home", "Home"), ("explore", "Explore"), ("library", "Library"), ("watchlist", "Watchlist"), ("statistics", "Statistics")] %}
+    {% for key, label in [("home", "Home"), ("explore", "Explore"), ("library", "Library"), ("watchlist", "Watchlist"), ("statistics", "Statistics")] if not guest() or key in ("home", "explore") %}
     <a href="{{ films_path }}{{ "/" ~ key if key != "home" }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
   <form class="find" action="{{ films_path }}/explore" role="search">
     <input type="search" name="title" placeholder="Search a title" aria-label="Search a title">
   </form>
-  {% with app_path = films_path %}{% include "settings_link.html" %}{% endwith %}
+  {% if online() %}{% include "account_link.html" %}
+  {% else %}{% with app_path = films_path %}{% include "settings_link.html" %}{% endwith %}{% endif %}
   {% include "home_link.html" %}
 </header>
 <div class="page">

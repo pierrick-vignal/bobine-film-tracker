@@ -255,28 +255,17 @@ def test_empty_library(client):
         assert client.get(path).status_code == 200, path
 
 
-def test_zip_upload(client):
+def test_zip_export():
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name, content in EXPORT.items():
             for number, entry in enumerate(content, 1):  # split like the real export
                 archive.writestr(f"{name}-{number}.json", json.dumps([entry]))
         archive.writestr("user-profile.json", "{}")
-    page = client.post("/bobine/settings/trakt", files={"export": ("a.zip", buffer.getvalue())})
-    assert "Trakt export imported" in page.text
-    buffer.seek(0)
-    damaged = bytearray(buffer.getvalue())
-    damaged[60:200] = bytes(140)
-    page = client.post("/bobine/settings/trakt", files={"export": ("a.zip", bytes(damaged))})
-    assert "not a Trakt export" in page.text
     files = trakt_import.read_export(buffer)
     assert len(files["watched-history"]) == 2 and "ratings-movies" in files
-    other = io.BytesIO()
-    with zipfile.ZipFile(other, "w") as archive:
-        archive.writestr("holidays.json", "[]")
-    for content in (b"nope", other.getvalue()):
-        page = client.post("/bobine/settings/trakt", files={"export": ("a.zip", content)})
-        assert "not a Trakt export" in page.text
+    with pytest.raises(ValueError):
+        trakt_import.import_export(None, {"holidays": []})
 
 
 def test_other_websites_are_refused(client, base):
@@ -385,6 +374,14 @@ def test_cinema_only_titles_are_not_trending(monkeypatch):
     assert [title["tmdb_id"] for title in tmdb.load_trending()] == [2]
 
 
+def test_trending_titles_survive_a_restart(client, monkeypatch):
+    monkeypatch.setattr(tmdb, "load_trending", lambda: [{"title": "Gold"}])
+    assert tmdb.trending() == [{"title": "Gold"}]
+    tmdb.cache.clear()  # as when the app starts again
+    monkeypatch.setattr(tmdb, "load_trending", lambda: pytest.fail("asked TMDB again"))
+    assert tmdb.trending() == [{"title": "Gold"}]
+
+
 def test_enrichment_survives_a_missing_title(base, monkeypatch):
     def details(media_type, tmdb_id):
         if tmdb_id == 334524:
@@ -392,10 +389,9 @@ def test_enrichment_survives_a_missing_title(base, monkeypatch):
         return {"poster_path": "/p.jpg"}, [], []
 
     monkeypatch.setattr(tmdb, "details", details)
-    enrichment.progress.update(done=0, error="")
     enrichment.stopping.clear()
     enrichment.run()
-    assert (enrichment.progress["done"], enrichment.progress["error"]) == (3, "")
+    assert (enrichment.progress()["done"], enrichment.progress()["error"]) == (3, "")
     assert find(base, "Dark")["poster_path"] == "/p.jpg"
     assert not enrichment.outdated_titles(base)
 

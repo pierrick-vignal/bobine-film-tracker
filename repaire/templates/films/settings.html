@@ -6,6 +6,7 @@
 {% if error %}<p class="problem" role="alert">{{ error }}</p>{% endif %}
 {% if progress.error %}<p class="problem">{{ progress.error }}</p>{% endif %}
 
+{% if not online() %}
 <form method="post" action="{{ films_path }}/settings/key" class="field" data-full>
   <h2>TMDB key</h2>
   <p>{% if has_key %}A key is saved. Paste another one to replace it.{% else %}It unlocks search, posters, descriptions, public ratings, recommendations and the calendar. It is free for personal use.{% endif %}</p>
@@ -14,20 +15,19 @@
   <div><input id="key" name="key" type="password" autocomplete="off" required><button>Save key</button></div>
   <p class="soft">It stays on this computer.</p>
 </form>
-
-<form method="post" action="{{ films_path }}/settings/trakt" enctype="multipart/form-data" class="field" data-full>
-  <h2>Import from Trakt</h2>
-  <p>Importing a newer export only adds what is missing.</p>
-  <label for="export">Trakt export (.zip)</label>
-  <div><input id="export" name="export" type="file" accept=".zip" required><button>Import</button></div>
-</form>
-
 <form method="post" action="{{ films_path }}/settings/backup" class="field" data-full>
   <h2>Backup</h2>
   <p>Choose a folder synced with your cloud, such as Google Drive. A fresh copy of your library replaces the previous one each time the app starts.</p>
   <label for="folder">Backup folder</label>
   <div><input id="folder" name="folder" value="{{ backup_folder|default('') }}"><button>Save folder</button></div>
 </form>
+{% else %}
+<form method="post" action="/logout" class="field" data-full>
+  <h2>Account</h2>
+  <p>Signed in as {{ request.state.account.name }}.</p>
+  <div><button>Sign out</button></div>
+</form>
+{% endif %}
 
 <section class="field">
   <h2>Credits</h2>

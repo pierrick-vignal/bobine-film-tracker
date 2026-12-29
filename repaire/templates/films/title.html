@@ -13,6 +13,8 @@
     {% if title.overview %}<p class="overview">{{ title.overview }}</p>{% endif %}
     {% if title.directors or title.actors %}<p class="credits">{% if title.directors %}By <strong>{{ title.directors }}</strong>{% endif %}{% if title.actors %}<br>With {{ title.actors }}{% endif %}</p>{% endif %}
 
+    {% if guest() %}<p class="soft"><a href="/login">Sign in</a> to rate it or add it to your watchlist.</p>
+    {% else %}
     {% set seen = title.status == "seen" %}
     <div class="my-rating{{ ' empty' if not title.rating }}">
       <p><strong>{{ title.rating or "–" }}</strong><span>/10</span></p>
@@ -27,6 +29,7 @@
       <form method="post" action="{{ action }}/watchlist"><button class="plain" aria-pressed="{{ 'true' if title.planned_at else 'false' }}">{{ parts.bookmark() }}{{ "Watchlisted" if title.planned_at else "Add to watchlist" }}</button></form>
       {% if title.plays %}<p class="soft">Last watched {{ title.last_watched_at|short_date }}</p>{% endif %}
     </div>
+    {% endif %}
   </div>
 </article>
 

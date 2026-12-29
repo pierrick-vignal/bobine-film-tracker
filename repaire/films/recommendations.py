@@ -19,7 +19,8 @@ Check on real data: python -m repaire.films.recommendations
 import random
 from collections import Counter, defaultdict
 from contextlib import closing
-from math import log1p, sqrt
+from math import log1p, sqrt, sumprod
+from pathlib import Path
 from statistics import median
 
 from .. import config
@@ -36,7 +37,8 @@ MINIMUM_RATINGS = 20
 MINIMUM_VOTES = 150
 DAYS_IN_CINEMAS = 120  # films reach French homes after about four months
 
-cache: dict = {"signature": None, "model": None, "titles": []}
+caches: dict[Path, dict] = {}  # one per data folder
+CACHES_KEPT = 4  # each one takes about 13 MB
 
 
 def genre_list(row) -> list[str]:
@@ -156,10 +158,10 @@ class ProfileModel:
         lines = [self.scale(line) for line in lines]
         target = [row["rating"] - taste.mean for row in taste.rated.values()]
         columns = list(zip(*lines))
-        matrix = [[sum(a * b for a, b in zip(one, other)) + PROFILE_RIDGE * (one is other)
+        matrix = [[sumprod(one, other) + PROFILE_RIDGE * (one is other)
                    for other in columns] for one in columns]
         self.weights = solve(
-            matrix, [sum(a * b for a, b in zip(column, target)) for column in columns])
+            matrix, [sumprod(column, target) for column in columns])
 
     def numbers(self, key, row) -> list[float]:
         _, neighbours, _, public, show, anime = self.taste.describe(key, row)
@@ -176,7 +178,7 @@ class ProfileModel:
 
     def predict(self, key, row) -> float:
         line = self.scale(self.numbers(key, row) + self.flags(row))
-        value = self.taste.mean + sum(a * b for a, b in zip(self.weights, line))
+        value = self.taste.mean + sumprod(self.weights, line)
         return min(max(value, 1.0), 10.0)
 
 
@@ -227,7 +229,9 @@ def learn(database) -> dict:
                   (SELECT COUNT(*) || '-' || TOTAL(title_id) FROM watchlist),
                   (SELECT COUNT(*) FROM related), (SELECT COUNT(*) FROM dismissed)"""
     ).fetchone())
-    if cache["signature"] == signature:
+    folder = config.data_dir()
+    cache = caches[folder] = caches.pop(folder, {})  # the last used goes last
+    if cache.get("signature") == signature:
         return cache
 
     rated, links = load(database)
@@ -260,6 +264,8 @@ def learn(database) -> dict:
                     "expected": expected, "score": expected + 0.15 * log1p(liked)})
         found = mix_kinds(found, rated)
     cache.update(signature=signature, model=model, titles=found)
+    for oldest in list(caches)[:-CACHES_KEPT]:
+        caches.pop(oldest, None)
     return cache
 
 

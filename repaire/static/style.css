@@ -61,6 +61,8 @@ a.door:hover { outline: 3px solid var(--accent); }
 .icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin-left: -.75rem; border: 3px solid var(--line); border-radius: 50%; color: var(--soft); }
 .icon:hover, .icon[aria-current] { border-color: var(--accent); color: var(--ink); }
 .icon svg { width: 1.3rem; }
+.member { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.member:is(:hover, [aria-current]) { border-color: var(--ink); color: var(--on-accent); }
 svg { width: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .page main { padding: 2.5rem var(--edge) 4rem; }
 .page main > h1 { font-size: clamp(2.25rem, 4.5vw, 3.75rem); margin-bottom: 1.5rem; }

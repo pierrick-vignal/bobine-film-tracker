@@ -71,5 +71,6 @@ templates.env.filters.update(
 )
 templates.env.globals.update(
     hub_name=config.HUB_NAME, films_name=config.FILMS_NAME, films_path=config.FILMS_PATH,
-    money_name=config.MONEY_NAME, money_path=config.MONEY_PATH,
+    money_name=config.MONEY_NAME, money_path=config.MONEY_PATH, online=config.online,
+    guest=config.guest,
 )

@@ -2,20 +2,18 @@
 
 import random
 import sqlite3
-import zipfile
-import zlib
 from calendar import Calendar
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
 from .. import config
 from ..database import Database, copy_outside
 from ..web import templates
-from . import availability, enrichment, filters, library, recommendations, stats, tmdb, trakt_import
+from . import availability, enrichment, filters, library, recommendations, stats, tmdb
 
 router = APIRouter(prefix=config.FILMS_PATH)
 templates.env.globals["kind_name"] = lambda title: filters.KIND_NAMES[filters.kind_of(title)]
@@ -33,7 +31,7 @@ def page(request: Request, name: str, section: str = "", **context):
         "section": section,
         "options": filters,
         "has_key": bool(config.tmdb_key()),
-        "progress": enrichment.progress,
+        "progress": enrichment.progress(),
     })
 
 
@@ -250,7 +248,7 @@ def settings_page(request: Request, message: str = "", error: str = "", **contex
 @router.get("/settings")
 def settings(request: Request, message: str = ""):
     messages = {"key": "Key saved. Posters and descriptions are on their way.",
-                "import": "Trakt export imported.", "backup": "Backup saved in this folder."}
+                "backup": "Backup saved in this folder."}
     return settings_page(request, messages.get(message, ""))
 
 
@@ -286,20 +284,6 @@ def save_backup_folder(request: Request, folder: Annotated[str, Form()] = ""):
     return back_to("/settings" + ("?message=backup" if folder else ""))
 
 
-@router.post("/settings/trakt")
-def import_trakt(request: Request, database: Database, export: UploadFile):
-    try:
-        trakt_import.import_export(database, trakt_import.read_export(export.file))
-    except (zipfile.BadZipFile, zlib.error, RuntimeError, KeyError, ValueError, TypeError,
-            AttributeError, sqlite3.Error):
-        database.rollback()
-        return settings_page(
-            request, error="This file is not a Trakt export. Choose the .zip that Trakt gave you.")
-    database.commit()
-    enrichment.start()
-    return back_to("/settings?message=import")
-
-
 @router.get("/progress")
 def progress() -> dict:
-    return enrichment.progress
+    return enrichment.progress()
