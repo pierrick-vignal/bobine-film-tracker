@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS related (
     PRIMARY KEY (title_id, media_type, tmdb_id)
 );
 
--- Recommendations the person does not want to see again.
+-- Unseen titles the person is not interested in.
 CREATE TABLE IF NOT EXISTS dismissed (
     media_type TEXT NOT NULL,
     tmdb_id INTEGER NOT NULL,

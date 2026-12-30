@@ -23,7 +23,7 @@
 </section>
 {% endif %}
 {% if missing and not guest() %}{{ parts.ratings_needed(missing) }}{% endif %}
-{% if suggestions %}{% call parts.rail("suggested", "Recommendations", films_path ~ "/explore?sort=estimate&hide_planned=yes", "All recommendations") %}{% for title in suggestions %}{{ parts.card(title, dismissable=True) }}{% endfor %}{% endcall %}{% endif %}
+{% if suggestions %}{% call parts.rail("suggested", "Recommendations", films_path ~ "/explore?sort=estimate&hide_planned=yes", "All recommendations") %}{% for title in suggestions %}{{ parts.card(title) }}{% endfor %}{% endcall %}{% endif %}
 {% if calendar %}
 <section class="rail" aria-labelledby="calendar">
   <div class="section-head"><h2 id="calendar">Calendar</h2><a href="{{ films_path }}/calendar">Full calendar</a></div>

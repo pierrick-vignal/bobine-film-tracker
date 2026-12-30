@@ -258,8 +258,68 @@ def test_recommendations_follow_my_ratings(client, base):
     link = "/bobine/tmdb/movie/1"
     assert link in client.get("/bobine/explore?sort=estimate&estimate_min=7").text
     assert link not in client.get("/bobine/explore?sort=estimate&estimate_max=5").text
-    client.post("/bobine/dismiss", data={"media_type": "movie", "tmdb_id": 1})
+    base.execute("INSERT INTO dismissed VALUES ('movie', 1)")
     assert not recommendations.recommend(base)
+
+
+def test_home_leaves_out_titles_below_my_average(client, base):
+    rate_two_genres(base)
+    liked = base.execute("SELECT id FROM titles WHERE tmdb_id = 1000").fetchone()[0]
+    library.save_details(base, liked, {}, (), [candidate(3, "Ghosts", 27)])  # hated genre
+    assert {title["title"] for title in recommendations.recommend(base)} == {"Good film", "Ghosts"}
+    assert [title["title"] for title in recommendations.suggest(base)] == ["Good film"]
+
+
+def test_not_interested(client, base):
+    rate_two_genres(base)
+    fields = candidate(1, "Good film", 878)
+    title = library.save_title(base, fields)
+    library.save_details(base, title, fields)  # known already: TMDB is not asked
+    library.toggle_watchlist(base, title)
+    base.commit()
+    good = {"media_type": "movie", "tmdb_id": 1}
+
+    def mark(action):
+        state = client.post("/bobine/mark", data=good | {"action": action}).json()
+        return [name for name in ("seen", "planned", "dismissed") if state[name]]
+
+    def listed(query=""):
+        [found] = library.add_my_data(base, [dict(fields)])
+        return Filters.from_query(QueryParams(query)).accepts_for_me(found)
+
+    assert listed() and mark("dismissed") == ["dismissed"]  # and out of the watchlist
+    assert not listed() and listed("title=good") and not recommendations.recommend(base)
+    page = f"/bobine/title/{title}"
+    assert "Not interested</button>" in client.get(page).text
+    assert 'data-mark="dismissed" form="dismissed" aria-pressed="true"' in client.get(page).text
+    client.post(f"{page}/dismissed")  # changed my mind
+    assert listed() and recommendations.recommend(base)
+    mark("dismissed")
+    assert mark("planned") == ["planned"]  # the last choice wins
+    mark("dismissed")
+    assert mark("seen") == ["seen"]
+    assert "Not interested</button>" not in client.get(page).text
+    assert mark("seen") == []
+
+
+def test_titles_turned_down_lower_the_similar_ones(client, base):
+    rate_two_genres(base)
+    liked = base.execute("SELECT id FROM titles WHERE tmdb_id = 1000").fetchone()[0]
+    library.save_details(base, liked, {}, (), [
+        candidate(3, "War film", 10752), candidate(4, "Musical", 10402)])
+
+    def scores():
+        return {title["title"]: (title["score"], title["expected"])
+                for title in recommendations.recommend(base)}
+
+    before = scores()
+    assert before["War film"] == before["Musical"]
+    for number in range(5, 10):
+        library.toggle_dismissed(base, library.save_title(
+            base, candidate(number, f"War {number}", 10752)))
+    after = scores()
+    assert after["War film"][0] < after["Musical"][0]
+    assert after["War film"][1] == before["War film"][1]  # the estimate does not move
 
 
 def test_the_first_model_can_be_used_again(client, base):
@@ -443,8 +503,10 @@ def test_latest_releases_mix_the_best_of_each_kind(client, monkeypatch):
     soon = (today + timedelta(5)).isoformat()
     seasons = {21: [old, recent, soon], 22: [old], 23: [recent], 31: [recent], 32: [""]}
 
-    # Days it came out on disc, then on streaming, in France.
-    films = {11: (old, recent), 12: (recent, soon), 13: (recent, recent), 14: ()}
+    # Days it came out in cinemas, on disc, then on streaming, in France.
+    summer = (today - timedelta(125)).isoformat()
+    films = {11: (summer, old, recent), 12: (summer, recent, soon), 13: (summer, recent, recent),
+             14: (summer,), 15: (old, recent, recent)}
 
     def request(path, key=None, **parameters):
         if path.startswith("/movie/"):
@@ -454,7 +516,7 @@ def test_latest_releases_mix_the_best_of_each_kind(client, monkeypatch):
                     {"type": 4, "release_date": f"{old}T00:00:00.000Z"}]},
                 {"iso_3166_1": "FR", "release_dates": [
                     {"type": kind, "release_date": f"{day}T00:00:00.000Z"}
-                    for kind, day in zip((3, 5, 4), (old, *days))]}]}
+                    for kind, day in zip((3, 5, 4), days)]}]}
         if path.startswith("/tv/"):
             number = int(path.split("/")[-1])
             if number not in seasons:

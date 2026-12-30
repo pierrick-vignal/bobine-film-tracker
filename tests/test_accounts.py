@@ -51,7 +51,8 @@ def test_a_guest_looks_around_and_saves_nothing(server):
     assert "Gold" in title.text and "to rate it" in title.text and "<form method" not in \
         title.text.split("<main>")[1].split("</main>")[0]
     assert "data-mark" not in guest.get("/bobine/explore?title=gold").text
-    for path in ("mark", "dismiss", "title/1/seen", "title/1/rating", "title/1/watchlist"):
+    for path in ("mark", "title/1/dismissed", "title/1/seen", "title/1/rating",
+                 "title/1/watchlist"):
         assert guest.post(f"/bobine/{path}", data=MARK | {"rating": 5}).status_code == 401
     with accounts.using(config.GUEST), closing(database.connect()) as connection:
         assert library.totals(connection) == {"movies": 0, "shows": 0}

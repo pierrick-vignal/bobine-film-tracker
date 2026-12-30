@@ -204,6 +204,7 @@ class Filters:
             return False
         return not (
             (low is not None and expected < low) or (high is not None and expected > high)
+            or (item["status"] == "dismissed" and not self.text)  # a search finds everything
             or (self.hide_seen and item["status"] == "seen")
             or (self.hide_planned and item["planned"])
         )

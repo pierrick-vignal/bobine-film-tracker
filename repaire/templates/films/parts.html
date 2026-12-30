@@ -15,7 +15,14 @@
 </span>
 {% endmacro %}
 
-{% macro card(title, note="", dismissable=False) %}
+{# With forms, each button sends the form of the title page that has its name. #}
+{% macro marks(title, seen, planned, forms=False) %}
+{% for mark, label, icon, pressed in [("seen", "Watched", eye(), seen), ("planned", "Watchlist", bookmark(), planned), ("dismissed", "Not interested", cross(), title.status == "dismissed")] if mark != "dismissed" or title.tmdb_id %}
+<button class="mark{% if mark == "dismissed" %} cross{% endif %}" data-mark="{{ mark }}"{% if forms %} form="{{ mark }}"{% endif %} aria-pressed="{{ 'true' if pressed else 'false' }}" title="{{ label }}" aria-label="{{ label }}: {{ title.title }}">{{ icon }}</button>
+{% endfor %}
+{% endmacro %}
+
+{% macro card(title, note="") %}
 {% set seen = title.status == "seen" %}{% set planned = title.planned or title.planned_at %}
 <article class="card" data-type="{{ title.media_type }}" data-id="{{ title.tmdb_id }}" data-title="{{ title.title }}">
   <a href="{{ link(title) }}">
@@ -25,9 +32,7 @@
     {% if note %}<span class="soft">{{ note }}</span>{% endif %}
   </a>
   {% if title.tmdb_id and not guest() %}<div class="marks">
-    {% if dismissable %}<button class="mark cross" data-dismiss title="Not interested" aria-label="Not interested in {{ title.title }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>{% endif %}
-    <button class="mark" data-mark="seen" aria-pressed="{{ 'true' if seen else 'false' }}" title="Watched" aria-label="Watched: {{ title.title }}">{{ eye() }}</button>
-    <button class="mark" data-mark="planned" aria-pressed="{{ 'true' if planned else 'false' }}" title="Watchlist" aria-label="Watchlist: {{ title.title }}">{{ bookmark() }}</button>
+    {{ marks(title, seen, planned) }}
   </div>{% endif %}
 </article>
 {% endmacro %}
@@ -38,6 +43,7 @@
 {% macro eye() %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>{% endmacro %}
 {# The badge of a watched title where there is no button to press. #}
 {% macro watched() %}<span class="watched" role="img" aria-label="Watched" title="Watched">{{ eye() }}</span>{% endmacro %}
+{% macro cross() %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>{% endmacro %}
 {% macro bookmark() %}<svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M6 3.500h12V21l-6-4.500L6 21z"/></svg>{% endmacro %}
 
 {% macro episodes(row) %}S{{ row.season }} E{{ row.first }}{% if row.last > row.first %}–{{ row.last }}{% endif %}{% endmacro %}

@@ -23,7 +23,8 @@ MINIMUM_VOTES = 20  # leaves out titles hardly anyone has seen
 RELEASE_DAYS = 14  # how long a title counts as a latest release
 RELEASE_VOTES = 50
 RELEASES_PER_KIND = 10
-AT_HOME = (4, 5)  # TMDB release types: digital, disc
+IN_CINEMAS, AT_HOME = (2, 3), (4, 5)  # TMDB release types: limited, wide; digital, disc
+CINEMA_DAYS = 150  # French homes wait four months. Later, it is only a disc or a new channel
 COUNTRY = "FR"  # whose release dates count for films
 
 STREAMING = ("flatrate", "free", "ads")  # subscription, free, free with ads
@@ -209,11 +210,14 @@ def latest_release(title: dict) -> dict:
             raise
         return {"released": ""}  # gone from TMDB: the other titles still count
     if film:
-        # The first one: a film gets a new digital date when it reaches a subscription.
-        return {"released": min((release["release_date"][:10] for country in answer["results"]
-                                 if country["iso_3166_1"] == COUNTRY
-                                 for release in country["release_dates"]
-                                 if release["type"] in AT_HOME), default="")}
+        days = sorted((release["release_date"][:10], release["type"])
+                      for country in answer["results"] if country["iso_3166_1"] == COUNTRY
+                      for release in country["release_dates"])
+        # The first ones: a film gets a new digital date when it reaches a subscription.
+        home = next((day for day, kind in days if kind in AT_HOME), "")
+        cinema = next((day for day, kind in days if kind in IN_CINEMAS), home)
+        oldest = (date.today() - timedelta(CINEMA_DAYS)).isoformat()
+        return {"released": home if cinema >= oldest else ""}
     today = date.today().isoformat()
     return max(({"released": season["air_date"], "season": season["season_number"]}
                 for season in answer.get("seasons", [])

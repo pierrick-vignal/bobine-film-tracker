@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from .. import config
@@ -54,19 +54,23 @@ def complete(database: Database, titles: list[dict]) -> list[dict]:
     return recommendations.add_estimates(database, library.add_my_data(database, titles))
 
 
+def offered(database: Database, titles: list[dict]) -> list[dict]:
+    """The same, without the titles I am not interested in."""
+    return [title for title in complete(database, titles) if title["status"] != "dismissed"]
+
+
 @router.get("")
 def home(request: Request, database: Database):
     new, releases, error = [], [], ""
     if config.tmdb_key():
         try:
-            new = complete(database, tmdb.new_releases(tmdb.trending()[:40])[:8])
-            releases = complete(database, tmdb.releases())
+            new = offered(database, tmdb.new_releases(tmdb.trending()[:40]))[:8]
+            releases = offered(database, tmdb.releases())
         except tmdb.TmdbError as problem:
             error = str(problem)
     return page(
         request, "home", "home", error=error, new=new, releases=releases,
-        suggestions=[title for title in recommendations.recommend(database)
-                     if not title["planned"]][:20],
+        suggestions=recommendations.suggest(database)[:20],
         missing=recommendations.missing_ratings(database),
         recent=library.recent_watches(database),
         calendar=library.next_releases(database),
@@ -152,13 +156,6 @@ def best_for_me(database: Database, criteria: filters.Filters) -> tuple[list[dic
     return rows[start:end], len(rows) > end
 
 
-@router.post("/dismiss")
-def dismiss(database: Database, media_type: Annotated[Literal["movie", "show"], Form()],
-            tmdb_id: Annotated[int, Form()]):
-    database.execute("INSERT OR IGNORE INTO dismissed VALUES (?, ?)", (media_type, tmdb_id))
-    return Response(status_code=204)
-
-
 def find_or_fetch(database: Database, media_type: str, tmdb_id: int) -> int:
     """Our id for a TMDB title. Its details are stored the first time."""
     row = database.execute(
@@ -186,13 +183,16 @@ def open_from_tmdb(media_type: Literal["movie", "show"], tmdb_id: int, database:
 @router.post("/mark")
 def mark(database: Database, media_type: Annotated[Literal["movie", "show"], Form()],
          tmdb_id: Annotated[int, Form()],
-         action: Annotated[Literal["seen", "planned"], Form()]) -> dict:
+         action: Annotated[Literal["seen", "planned", "dismissed"], Form()]) -> dict:
     """Buttons on the posters: switch a mark and return the new state."""
     title_id = find_or_fetch(database, media_type, tmdb_id)
-    (library.toggle_seen if action == "seen" else library.toggle_watchlist)(database, title_id)
+    toggle = {"seen": library.toggle_seen, "planned": library.toggle_watchlist,
+              "dismissed": library.toggle_dismissed}[action]
+    toggle(database, title_id)
     title = library.get_title(database, title_id)
     return {"id": title_id, "seen": title["status"] == "seen",
-            "planned": bool(title["planned_at"]), "rating": title["rating"],
+            "planned": bool(title["planned_at"]), "dismissed": title["status"] == "dismissed",
+            "rating": title["rating"],
             "seasons": len(library.aired_seasons(database, title_id))}
 
 
@@ -203,7 +203,7 @@ def show_title(request: Request, database: Database, title: ExistingTitle):
            WHERE r.title_id = ? AND c.poster_path IS NOT NULL ORDER BY r.position""",
         (title["id"],))]
     [title] = recommendations.add_estimates(database, [dict(title)])
-    return page(request, "title", title=title, related=complete(database, related),
+    return page(request, "title", title=title, related=offered(database, related),
                 seasons=library.seasons(database, title["id"]),
                 aired=library.aired_seasons(database, title["id"]))
 
@@ -231,6 +231,12 @@ def set_rating(database: Database, title: ExistingTitle,
 @router.post("/title/{title_id}/watchlist")
 def set_watchlist(database: Database, title: ExistingTitle):
     library.toggle_watchlist(database, title["id"])
+    return back_to(f"/title/{title['id']}")
+
+
+@router.post("/title/{title_id}/dismissed")
+def set_dismissed(database: Database, title: ExistingTitle):
+    library.toggle_dismissed(database, title["id"])
     return back_to(f"/title/{title['id']}")
 
 

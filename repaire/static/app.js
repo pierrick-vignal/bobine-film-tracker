@@ -104,19 +104,18 @@ dialog?.addEventListener("click", (event) => {
 
 // Buttons on the posters
 document.addEventListener("click", async (event) => {
-  const button = event.target.closest(".marks button");
+  const button = event.target.closest(".card .marks button");
   if (!button) return;
   const card = button.closest(".card");
   if (card.querySelector("[aria-busy]")) return; // a double click would undo the first one
-  const body = new URLSearchParams({ media_type: card.dataset.type, tmdb_id: card.dataset.id });
   const { mark } = button.dataset;
+  const body = new URLSearchParams({ media_type: card.dataset.type, tmdb_id: card.dataset.id, action: mark });
   const badge = card.querySelector(".frame .mine");
   if (mark === "seen" && badge && !confirm(`Mark “${card.dataset.title}” as not watched? Your rating will be removed.`)) return;
-  if (mark) body.set("action", mark);
   button.setAttribute("aria-busy", "true");
   let response;
   try {
-    response = await fetch(mark ? `${root}/mark` : `${root}/dismiss`, { method: "POST", body });
+    response = await fetch(`${root}/mark`, { method: "POST", body });
   } catch {
     // reported below, like any other failure
   }
@@ -126,13 +125,13 @@ document.addEventListener("click", async (event) => {
     alert("Nothing was saved. Check that the app is on and that you are online.");
     return;
   }
-  if (!mark) {
+  const state = await response.json();
+  if (mark === "dismissed" && state.dismissed) {
     const near = card.nextElementSibling ?? card.previousElementSibling;
     card.remove();
     near?.querySelector("a, button")?.focus({ preventScroll: true });
     return;
   }
-  const state = await response.json();
   for (const other of card.querySelectorAll("[data-mark]")) other.setAttribute("aria-pressed", state[other.dataset.mark]);
   if (!state.rating) badge?.remove();
   if (mark === "seen" && state.seen && !state.rating) {

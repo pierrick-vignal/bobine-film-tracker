@@ -16,6 +16,8 @@ SELECT
     CASE
         WHEN plays > 0 OR rating IS NOT NULL THEN 'seen'
         WHEN planned_at IS NOT NULL THEN 'planned'
+        WHEN EXISTS (SELECT 1 FROM dismissed d WHERE d.media_type = counted.media_type
+                     AND d.tmdb_id = counted.tmdb_id) THEN 'dismissed'
         ELSE 'untracked'
     END AS status,
     CASE  -- same rules as kind_of() in filters.py

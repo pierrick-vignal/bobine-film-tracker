@@ -4,7 +4,12 @@
 {% block main %}
 {% if title.backdrop_path %}<img class="backdrop page-backdrop" src="{{ title.backdrop_path|image('w1280') }}" alt="">{% endif %}
 <article class="sheet" data-title-id="{{ title.id }}" data-title="{{ title.title }}"{% if title.rating %} data-rated{% endif %}{% if title.status == "seen" %} data-watched{% endif %}>
-  {{ parts.poster(title, "w500") }}
+  {% set seen = title.status == "seen" %}
+  <div class="frame">
+    {{ parts.poster(title, "w500") }}
+    <span class="corner">{{ parts.mine(title) }}{{ parts.scores(title) }}</span>
+    {% if not guest() %}<div class="marks">{{ parts.marks(title, seen, title.planned_at, forms=True) }}</div>{% endif %}
+  </div>
   <div>
     <h1>{{ title.title }}</h1>
     {% if title.original_title and title.original_title != title.title %}<p class="soft">{{ title.original_title }}</p>{% endif %}
@@ -15,7 +20,6 @@
 
     {% if guest() %}<p class="soft"><a href="/login">Sign in</a> to rate it or add it to your watchlist.</p>
     {% else %}
-    {% set seen = title.status == "seen" %}
     <div class="my-rating{{ ' empty' if not title.rating }}">
       <p><strong>{{ title.rating or "–" }}</strong><span>/10</span></p>
       <form method="post" action="{{ action }}/rating">
@@ -25,8 +29,9 @@
     </div>
 
     <div class="actions">
-      <form method="post" action="{{ action }}/seen" data-seen{% if title.rating %} data-confirm="Mark “{{ title.title }}” as not watched? Your rating will be removed."{% endif %}><button{% if seen %} class="plain"{% endif %} aria-pressed="{{ 'true' if seen else 'false' }}">{{ parts.eye() }}{{ "Watched" if seen else "Mark as watched" }}</button></form>
-      <form method="post" action="{{ action }}/watchlist"><button class="plain" aria-pressed="{{ 'true' if title.planned_at else 'false' }}">{{ parts.bookmark() }}{{ "Watchlisted" if title.planned_at else "Add to watchlist" }}</button></form>
+      <form method="post" action="{{ action }}/seen" id="seen" data-seen{% if title.rating %} data-confirm="Mark “{{ title.title }}” as not watched? Your rating will be removed."{% endif %}><button{% if seen %} class="plain"{% endif %} aria-pressed="{{ 'true' if seen else 'false' }}">{{ parts.eye() }}{{ "Watched" if seen else "Mark as watched" }}</button></form>
+      <form method="post" action="{{ action }}/watchlist" id="planned"><button class="plain" aria-pressed="{{ 'true' if title.planned_at else 'false' }}">{{ parts.bookmark() }}{{ "Watchlisted" if title.planned_at else "Add to watchlist" }}</button></form>
+      {% if not seen and title.tmdb_id %}<form method="post" action="{{ action }}/dismissed" id="dismissed"><button class="plain" aria-pressed="{{ 'true' if title.status == "dismissed" else 'false' }}">{{ parts.cross() }}Not interested</button></form>{% endif %}
       {% if title.plays %}<p class="soft">Last watched {{ title.last_watched_at|short_date }}</p>{% endif %}
     </div>
     {% if title.plays and aired|length > 1 %}

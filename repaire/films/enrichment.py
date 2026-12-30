@@ -29,7 +29,7 @@ def outdated_titles(database) -> list:
     return database.execute(
         """
         SELECT id, media_type, tmdb_id FROM library
-        WHERE status != 'untracked' AND tmdb_id IS NOT NULL
+        WHERE status IN ('seen', 'planned') AND tmdb_id IS NOT NULL
           AND (details_updated_at IS NULL
                OR details_updated_at < CASE media_type WHEN 'show' THEN ? ELSE ? END)
         ORDER BY details_updated_at IS NOT NULL, last_watched_at DESC

@@ -6,6 +6,9 @@ Each title is described by:
 - whether it is a series, whether it is an anime, its year, its number of votes
 - its genres, its language and its decade, one yes/no column for each
 
+Titles marked "not interested" have no rating to learn from. They only lower
+the place of similar titles among the recommendations, not their estimate.
+
 A ridge regression on the titles I rated gives the weight of each column. When
 describing a rated title, its own rating is left out, otherwise the model would
 be learning from the answer.
@@ -35,6 +38,7 @@ PROFILE_RIDGE = 30.0  # chosen by cross-validation
 RARE_TRAIT = 3  # a genre, language or decade rated less often says too little
 MINIMUM_RATINGS = 20
 MINIMUM_VOTES = 150
+DISMISSED_WEIGHT = 2.0  # points lost, at most, by a title like those I turn down
 DAYS_IN_CINEMAS = 120  # films reach French homes after about four months
 
 caches: dict[Path, dict] = {}  # one per data folder
@@ -143,7 +147,7 @@ class ProfileModel:
         self.taste = taste
         years = [row["year"] for row in taste.rated.values() if row["year"]]
         self.usual_year = sum(years) / len(years) if years else 0.0  # for titles without a date
-        counts = Counter(trait for row in taste.rated.values() for trait in traits(row))
+        counts = count_traits(taste.rated.values())
         self.known = sorted((trait for trait, count in counts.items() if count >= RARE_TRAIT),
                             key=str)
         lines = [self.numbers(key, row) + self.flags(row) for key, row in taste.rated.items()]
@@ -220,6 +224,28 @@ def mix_kinds(found: list[dict], rated: dict) -> list[dict]:
     return sorted(found, key=lambda item: item["place"])
 
 
+def load_dismissed(database) -> list:
+    """The titles I turned down, wherever their description is."""
+    return database.execute(
+        """SELECT genre_ids, original_language, year FROM library WHERE status = 'dismissed'
+           UNION ALL
+           SELECT genre_ids, original_language, year FROM candidates c
+           JOIN dismissed USING (media_type, tmdb_id)
+           WHERE NOT EXISTS (SELECT 1 FROM library l WHERE l.media_type = c.media_type
+                             AND l.tmdb_id = c.tmdb_id)""").fetchall()
+
+
+def count_traits(rows) -> Counter:
+    return Counter(trait for row in rows for trait in traits(row))
+
+
+def reluctance(row, refused: Counter, rated: Counter) -> float:
+    """From 0 to 1, how often I turn down titles like this one instead of watching them."""
+    shares = [refused[trait] / (refused[trait] + rated[trait] + GENRE_SHRINKAGE)
+              for trait in traits(row)]
+    return sum(shares) / len(shares)
+
+
 def learn(database) -> dict:
     """Fit the model and rank unseen titles, only when the library has changed."""
     name = chosen_model()
@@ -227,7 +253,8 @@ def learn(database) -> dict:
         """SELECT (SELECT COUNT(*) || '-' || TOTAL(rating) || '-' || MAX(rated_at) FROM ratings),
                   (SELECT COUNT(*) || '-' || TOTAL(title_id) || '-' || MAX(id) FROM watches),
                   (SELECT COUNT(*) || '-' || TOTAL(title_id) FROM watchlist),
-                  (SELECT COUNT(*) FROM related), (SELECT COUNT(*) FROM dismissed)"""
+                  (SELECT COUNT(*) FROM related),
+                  (SELECT COUNT(*) || '-' || TOTAL(tmdb_id) FROM dismissed)"""
     ).fetchone())
     folder = config.data_dir()
     cache = caches[folder] = caches.pop(folder, {})  # the last used goes last
@@ -239,6 +266,7 @@ def learn(database) -> dict:
     if len(rated) >= MINIMUM_RATINGS:
         taste = Taste(rated, links)
         model = MODELS[name](taste)
+        refused, watched = count_traits(load_dismissed(database)), count_traits(rated.values())
         for row in database.execute(
             """
             SELECT c.*, EXISTS (SELECT 1 FROM library l WHERE l.media_type = c.media_type
@@ -261,7 +289,8 @@ def learn(database) -> dict:
                 # Agreement between several liked titles breaks near ties.
                 found.append(dict(row) | {
                     "status": "planned" if row["planned"] else "untracked",
-                    "expected": expected, "score": expected + 0.15 * log1p(liked)})
+                    "expected": expected, "score": expected + 0.15 * log1p(liked)
+                    - DISMISSED_WEIGHT * reluctance(row, refused, watched)})
         found = mix_kinds(found, rated)
     cache.update(signature=signature, model=model, titles=found,
                  missing=max(0, MINIMUM_RATINGS - len(rated)))
@@ -273,6 +302,13 @@ def learn(database) -> dict:
 def recommend(database) -> list[dict]:
     """Unseen titles, best first."""
     return learn(database)["titles"]
+
+
+def suggest(database) -> list[dict]:
+    """For the home page: nothing planned, nor below my average just to vary the kinds."""
+    learnt = learn(database)
+    return [title for title in learnt["titles"]
+            if not title["planned"] and title["expected"] >= learnt["model"].taste.mean]
 
 
 def missing_ratings(database) -> int:

@@ -114,13 +114,16 @@ button.quiet { background: transparent; border-color: transparent; color: inheri
 .mark:hover { background: #000; filter: none; }
 .mark[aria-pressed=true], .watched { background: #fff; color: #0b0c0e; }
 [aria-pressed=true] .fill { fill: currentColor; }
+/* Hidden, not left out: the eye can be switched off again. */
+.marks:has([data-mark=seen][aria-pressed=true]) .cross { display: none; }
 .cross svg { width: 1.1rem; stroke-width: 3; }
 .cross:hover, .cross:focus-visible { background: #e01b24; }
 .mark[aria-busy] { opacity: .5; }
 @media (hover: hover) {
   /* A mark shared by the whole page tells nothing: show it on hover only. */
   .mark:not([aria-pressed=true]), .all-seen [data-mark=seen], .all-planned [data-mark=planned] { opacity: 0; }
-  .card:hover .mark, .card:focus-within .mark { opacity: 1; }
+  .sheet .mark:not([aria-pressed=true]) { opacity: .6; }
+  .card:hover .mark, .card:focus-within .mark, .sheet .frame:hover .mark, .sheet .mark:focus-visible { opacity: 1; }
 }
 
 .rail { margin-top: 3.25rem; }
@@ -238,6 +241,10 @@ button.quiet { background: transparent; border-color: transparent; color: inheri
 .sheet { display: grid; grid-template-columns: minmax(10rem, 21rem) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 4rem); align-items: start; max-width: 80rem; padding-top: 3rem; }
 .sheet h1 { font-size: clamp(2.5rem, 5.5vw, 5rem); }
 .sheet .facts .score { font-size: 1.35rem; }
+.sheet .frame { margin: 0; }
+.sheet .corner { position: absolute; left: .6rem; bottom: .6rem; display: flex; align-items: center; gap: .4rem; }
+.sheet .corner .mine { position: static; font-size: 1rem; line-height: 1.5; }
+.sheet .corner .estimate, .sheet .corner .public { background: #000b; }
 .credits { margin-top: 1rem; }
 .my-rating { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 2rem; }
 .my-rating > p { display: flex; align-items: baseline; padding: .35rem 1.8rem .35rem 1.1rem; border: 2px solid var(--mine); border-radius: var(--bowl-large); background: var(--mine); color: var(--on-mine); font-weight: 700; }
@@ -548,7 +555,7 @@ input[type=date] { color-scheme: dark; }
   .find { order: 2; flex: 1 1 100%; max-width: none; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 1.5rem 1rem; }
   .sheet { grid-template-columns: minmax(0, 1fr); padding-top: 1rem; }
-  .sheet > .poster { width: 10rem; }
+  .sheet > .frame { width: 10rem; }
   .scale button, dialog .scale button { width: 2.6rem; }
   .tools .range, .sort { width: 100%; }
   .sort select { flex: 1; min-width: 0; }

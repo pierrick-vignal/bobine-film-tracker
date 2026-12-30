@@ -87,7 +87,10 @@ def add_my_data(database, titles: list[dict]) -> list[dict]:
     mine = {
         (row["media_type"], row["tmdb_id"]): row
         for row in database.execute(
-            "SELECT media_type, tmdb_id, rating, status, planned_at FROM library")
+            # The library comes last to win: a dismissed title may be in it too, or not.
+            """SELECT media_type, tmdb_id, NULL AS rating, 'dismissed' AS status, NULL AS planned_at
+               FROM dismissed
+               UNION ALL SELECT media_type, tmdb_id, rating, status, planned_at FROM library""")
     }
     for title in titles:
         row = mine.get((title["media_type"], title["tmdb_id"]))
@@ -191,6 +194,24 @@ def mark_seen(database, title_id: int) -> None:
     database.execute(
         "INSERT INTO watches (title_id, watched_at) VALUES (?, ?)", (title_id, now()))
     database.execute("DELETE FROM watchlist WHERE title_id = ?", (title_id,))
+    bring_back(database, title_id)
+
+
+def bring_back(database, title_id: int) -> int:
+    """Forget that I was not interested, and tell whether I was not."""
+    return database.execute(
+        """DELETE FROM dismissed WHERE (media_type, tmdb_id) =
+           (SELECT media_type, tmdb_id FROM titles WHERE id = ?)""", (title_id,)).rowcount
+
+
+def toggle_dismissed(database, title_id: int) -> None:
+    """Not interested: the title also leaves the watchlist."""
+    planned = database.execute(
+        "DELETE FROM watchlist WHERE title_id = ?", (title_id,)).rowcount
+    if not bring_back(database, title_id) or planned:
+        database.execute(
+            """INSERT INTO dismissed SELECT media_type, tmdb_id FROM titles
+               WHERE id = ? AND tmdb_id IS NOT NULL""", (title_id,))
 
 
 def toggle_seen(database, title_id: int) -> None:
@@ -219,6 +240,7 @@ def toggle_watchlist(database, title_id: int) -> None:
         "DELETE FROM watchlist WHERE title_id = ?", (title_id,)).rowcount
     if not removed:
         database.execute("INSERT INTO watchlist VALUES (?, ?)", (title_id, now()))
+        bring_back(database, title_id)
 
 
 def totals(database) -> dict[str, int]:
