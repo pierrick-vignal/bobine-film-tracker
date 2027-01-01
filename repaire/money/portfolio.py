@@ -211,7 +211,8 @@ def to_do(database: sqlite3.Connection, found: list[dict]) -> tuple[list[dict], 
     is done, the latest first.
 
     "check" is the day to look at it again. "after" is the day from which the step of an account
-    is possible, such as the end of its last loan.
+    is possible, such as the end of its last loan. A step shows one date only: the day to check
+    it comes first.
     """
     named = {account["id"]: account for account in found}
     known = database.execute("SELECT * FROM details").fetchall()
@@ -225,6 +226,8 @@ def to_do(database: sqlite3.Connection, found: list[dict]) -> tuple[list[dict], 
              for account in found if account["next_step"]]
     for step in steps:
         step["check"] = step["details"]["check_on"] if step["details"] else None
+        if step["check"]:
+            step["after"] = None
     left = sorted([task for task in tasks if not task["done_on"]] + steps,
                   key=lambda task: task["check"] or task.get("after") or "9999")
     return left, [task for task in tasks if task["done_on"]]

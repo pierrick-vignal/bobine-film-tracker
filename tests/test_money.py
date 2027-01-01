@@ -717,7 +717,7 @@ def test_the_day_to_check_comes_first(client, base):
     left, _ = portfolio.to_do(base, portfolio.accounts(base))
     assert [task["label"] for task in left] == ["Leave", "Compare fees"]
     page = client.get("/coffre/todo").text
-    assert "Check on 5 Jan 2099" in page and "After 31 Aug 2099" in page
+    assert "Check on 5 Jan 2099" in page and "After 31 Aug 2099" not in page
     assert portfolio.accounts(base)[0]["next_date"] == "2099-08-31"  # the availability is the same
     client.post(f"/coffre/todo/{left[1]['id']}/details", data={"check_on": "2099-01-01"})
     assert "Check on 1 Jan 2099" in client.get("/coffre/todo").text
