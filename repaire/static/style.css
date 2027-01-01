@@ -564,4 +564,5 @@ input[type=date] { color-scheme: dark; }
   .seasons li span:nth-child(2) { grid-column: 2 / -1; }
   .seasons li .soft { grid-row: 2; text-align: left; }
   .seasons li .soft:nth-child(3) { grid-column: 2; }
+  .seasons li .soft:nth-child(4) { grid-column: 3; }
 }
