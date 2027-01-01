@@ -176,6 +176,8 @@ def test_some_seasons_only(client, base):
     library.save_details(base, dark, {"title": "Dark"}, seasons)
     base.commit()
     address = f"/bobine/title/{dark}"
+    page = client.get(address).text
+    assert '<span class="soft">50 min</span>' in page and "2 episodes, 1h 40m" in page
 
     def seen():
         return [season["number"] for season in library.aired_seasons(base, dark) if season["seen"]]

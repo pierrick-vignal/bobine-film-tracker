@@ -308,7 +308,8 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .seasons summary::before { content: ""; border: .35em solid transparent; border-left-color: currentColor; border-right: 0; }
 .seasons [open] > summary::before { rotate: 90deg; }
 .seasons ol { margin: 0; padding-bottom: 1rem; }
-.seasons li { display: grid; grid-template-columns: 2.5rem 1fr auto; gap: 1rem; padding: .3rem 0; }
+.seasons li { display: grid; grid-template-columns: 2.5rem 1fr 5rem 7rem; gap: 1rem; padding: .3rem 0; }
+.seasons li .soft { text-align: right; font-variant-numeric: tabular-nums; }
 .seasons .when { text-align: right; font-variant-numeric: tabular-nums; }
 
 .field { max-width: 40rem; margin-top: 3rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
@@ -559,6 +560,8 @@ input[type=date] { color-scheme: dark; }
   .scale button, dialog .scale button { width: 2.6rem; }
   .tools .range, .sort { width: 100%; }
   .sort select { flex: 1; min-width: 0; }
-  .seasons li { grid-template-columns: 2rem 1fr; }
-  .seasons li .soft { grid-column: 2; }
+  .seasons li { grid-template-columns: 2rem auto 1fr; gap: .1rem 1rem; }
+  .seasons li span:nth-child(2) { grid-column: 2 / -1; }
+  .seasons li .soft { grid-row: 2; text-align: left; }
+  .seasons li .soft:nth-child(3) { grid-column: 2; }
 }

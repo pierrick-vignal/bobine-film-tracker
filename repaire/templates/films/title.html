@@ -56,9 +56,10 @@
 <section class="rail seasons">
   <div class="section-head"><h2>Episodes</h2></div>
   {% for season in seasons %}
+  {% set lengths = season.episodes|map(attribute="runtime")|select|list %}
   <details id="season-{{ season.number }}" class="fold">
-    <summary>{{ "Specials" if season.number == 0 else "Season %s" % season.number }}<span class="soft">{{ season.episodes|length }} episode{{ "s" if season.episodes|length != 1 }}</span>{% if season.rating %}{{ parts.mine(season) }}{% endif %}</summary>
-    <ol>{% for episode in season.episodes %}<li><span class="when">{{ episode.number }}</span><span>{{ episode.name or "Episode %s" % episode.number }}</span><span class="soft">{{ episode.air_date|short_date }}</span></li>{% endfor %}</ol>
+    <summary>{{ "Specials" if season.number == 0 else "Season %s" % season.number }}<span class="soft">{{ season.episodes|length }} episode{{ "s" if season.episodes|length != 1 }}{% if lengths|length == season.episodes|length %}, {{ lengths|sum|duration }}{% endif %}</span>{% if season.rating %}{{ parts.mine(season) }}{% endif %}</summary>
+    <ol>{% for episode in season.episodes %}<li><span class="when">{{ episode.number }}</span><span>{{ episode.name or "Episode %s" % episode.number }}</span><span class="soft">{{ episode.runtime|duration }}</span><span class="soft">{{ episode.air_date|short_date }}</span></li>{% endfor %}</ol>
   </details>
   {% endfor %}
 </section>
