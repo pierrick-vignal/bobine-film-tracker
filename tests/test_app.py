@@ -408,7 +408,7 @@ def fake_tmdb(path, key=None, **parameters):
                                          "backdrop_path": "/b.jpg"}]}
     if path.endswith("/watch/providers"):
         return {"results": {"FR": {"flatrate": [{"provider_name": "Netflix"}]}}}
-    if path.startswith("/discover"):
+    if path.startswith(("/discover", "/trending")):
         return {"results": [ONE_PIECE | {"genre_ids": [16]}] if path.endswith("tv") else [],
                 "total_pages": 3}
     if parameters.get("append_to_response", "").startswith("season/"):
@@ -495,6 +495,32 @@ def test_cinema_only_titles_are_not_trending(monkeypatch):
 
     monkeypatch.setattr(tmdb, "request", request)
     assert [title["tmdb_id"] for title in tmdb.load_trending()] == [2]
+
+
+def test_explore_follows_the_week_then_the_most_watched(client, monkeypatch):
+    def series(number, votes):
+        return {"id": number, "name": f"Series {number}", "vote_count": votes,
+                "first_air_date": "2020-01-01", "genre_ids": [16], "original_language": "ja"}
+
+    def request(path, key=None, **parameters):
+        if path == "/trending/tv/week":  # number 3 has almost no votes
+            return {"results": [series(2, 50), series(3, 5), series(1, 9000)]}
+        if path == "/discover/tv":
+            assert parameters["sort_by"] == "vote_count.desc"
+            return {"results": [series(1, 9000), series(4, 800)], "total_pages": 1}
+        return {"results": []}
+
+    monkeypatch.setattr(tmdb, "request", request)
+    anime = Filters.from_query(QueryParams("type=anime&style=anime"))
+    found, more = tmdb.trends(anime)
+    assert [title["tmdb_id"] for title in found] == [2, 1, 4] and not more
+    monkeypatch.setattr(tmdb, "TRENDS_SHOWN", 2)
+    assert [title["tmdb_id"] for title in tmdb.trends(anime)[0]] == [2, 1]
+    anime.page = 2
+    assert [title["tmdb_id"] for title in tmdb.trends(anime)[0]] == [4]
+    anime.page, anime.ascending = 1, True
+    found, more = tmdb.trends(anime)
+    assert [title["tmdb_id"] for title in found] == [1, 2] and not more
 
 
 def test_latest_releases_mix_the_best_of_each_kind(client, monkeypatch):

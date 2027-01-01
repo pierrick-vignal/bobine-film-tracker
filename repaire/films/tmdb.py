@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
+from dataclasses import replace
 from datetime import date, timedelta
 from itertools import chain, zip_longest
 
@@ -18,6 +19,8 @@ BASE_URL = "https://api.themoviedb.org/3"
 NOT_FICTION = {10763, 10764, 10766, 10767}  # news, reality, soap operas, talk shows
 SEASONS_PER_REQUEST = 15  # TMDB accepts 20 appended sub-requests at most
 PAGES_AT_ONCE = 5  # TMDB pages hold 20 titles
+TRENDS_PAGES = 40  # for films and for series: enough to fill a page of anime
+TRENDS_SHOWN = 100  # titles per page
 CACHE_SECONDS = 3 * 3600
 MINIMUM_VOTES = 20  # leaves out titles hardly anyone has seen
 RELEASE_DAYS = 14  # how long a title counts as a latest release
@@ -133,7 +136,7 @@ def discover(filters: Filters) -> tuple[list[dict], bool]:
              for item in summaries(payload, media_type)]
     more = any(payload.get("total_pages", 1) > pages[-1] for payload in payloads)
     # The film and series queries also return anime: drop repeats and strays.
-    column = CATALOGUE_SORTS.get(filters.sort, CATALOGUE_SORTS["trending"])[1]
+    column = CATALOGUE_SORTS.get(filters.sort, CATALOGUE_SORTS["votes"])[1]
     empty = "" if column == "release_date" else 0
     ranked = sorted((item for item in unique(found) if filters.accepts(item)),
                     key=lambda item: item[column] or empty, reverse=not filters.ascending)
@@ -197,6 +200,34 @@ def load_trending() -> list[dict]:
 
 def trending() -> list[dict]:
     return cached("trending", load_trending)
+
+
+def load_trends() -> list[dict]:
+    """The long list of the week for Explore, films and series in turn."""
+    lists = []
+    for path, media_type in (("/trending/movie/week", "movie"), ("/trending/tv/week", "show")):
+        payloads = request_all([(path, {"page": page}) for page in range(1, TRENDS_PAGES + 1)])
+        lists.append(unique(title for payload in payloads
+                            for title in summaries(payload, media_type)
+                            if (title["community_votes"] or 0) >= MINIMUM_VOTES))
+    return [title for title in chain.from_iterable(zip_longest(*lists)) if title]
+
+
+def trends(filters: Filters) -> tuple[list[dict], bool]:
+    """Titles of the week, then the most watched ones once the week has no more to show."""
+    today = date.today().isoformat()
+    week = [title for title in cached("trends", load_trends)
+            if filters.accepts(title) and (title["release_date"] or today) <= today]
+    if filters.ascending:
+        week.reverse()
+    start, end = (filters.page - 1) * TRENDS_SHOWN, filters.page * TRENDS_SHOWN
+    if filters.ascending or end <= len(week):
+        return week[start:end], end < len(week) or not filters.ascending
+    full_pages = len(week) // TRENDS_SHOWN
+    others, more = discover(replace(filters, sort="votes", page=filters.page - full_pages))
+    shown = {(title["media_type"], title["tmdb_id"]) for title in week}
+    return week[start:] + [title for title in others
+                           if (title["media_type"], title["tmdb_id"]) not in shown], more
 
 
 def latest_release(title: dict) -> dict:

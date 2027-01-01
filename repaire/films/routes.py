@@ -127,7 +127,8 @@ def explore(request: Request, database: Database, criteria: SearchFilters):
             if criteria.text:
                 rows = tmdb.search(criteria)
             else:
-                rows, more = tmdb.discover(criteria)
+                known = criteria.sort in filters.CATALOGUE_SORTS and criteria.sort != "trending"
+                rows, more = (tmdb.discover if known else tmdb.trends)(criteria)
             rows = [title for title in complete(database, rows) if criteria.accepts_for_me(title)]
             if criteria.streaming:
                 rows = availability.only_streaming(database, rows)

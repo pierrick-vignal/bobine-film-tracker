@@ -46,9 +46,11 @@ LIBRARY_SORTS = {
     "year": ("Year", "year"),
 }
 # key: (label, our column, TMDB sort). TMDB publishes no view count: the number
-# of votes is the closest thing to it. "estimate" ranks our own recommendations.
+# of votes is the closest thing to it. "estimate" ranks our own recommendations, and
+# "trending" the list of the week. TMDB also sorts on "popularity", but it is led by
+# children's series with thousands of episodes that hardly anyone has rated.
 CATALOGUE_SORTS = {
-    "trending": ("Trending", "popularity", "popularity"),
+    "trending": ("Trending", "", ""),
     "estimate": ("Estimated for me", "expected", ""),
     "votes": ("Most watched", "community_votes", "vote_count"),
     "public": ("Public rating", "community_rating", "vote_average"),
@@ -235,7 +237,7 @@ class Filters:
             if kind_genre:
                 genre_ids.append(kind_genre)
             day = "primary_release_date" if media_type == "movie" else "first_air_date"
-            sort = CATALOGUE_SORTS.get(self.sort, CATALOGUE_SORTS["trending"])[2] or day
+            sort = CATALOGUE_SORTS.get(self.sort, CATALOGUE_SORTS["votes"])[2] or day
             low, high = self.limits("public")
             last_day = f"{self.year_to}-12-31" if self.year_to else date.today().isoformat()
             query = {
