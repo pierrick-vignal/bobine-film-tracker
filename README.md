@@ -128,7 +128,7 @@ It is a first version:
   Each line can have an emoji and a color, and an expense can be dragged to another section.
   Each amount is changed by clicking it on the drawing
 - A to-do list, with the next step of each account, and where each one stands
-- The referral link of each platform, arranged as a recommended setup, with what it brings to each side
+- The referral link of each platform, arranged as a recommended setup, with what it brings to each side and what to buy there
 - Between two updates, a value typed by hand grows with the expected rate and the amount added each month
 - One form to update every account at once. Deposits are typed apart, so they never count as gains
 
@@ -166,7 +166,8 @@ To bring a local library online, `scripts/films_only.py` copies it without anyth
 `scripts/copy_coffre.py` copies Coffre alone into an existing account. Online, the values of Coffre are typed by
 hand: the settings do not offer to connect a bank. The first account is the one of the person
 who runs the server: it keeps the whole of Coffre. The others get a short version, with three kinds of accounts
-and without the to-do list, the plan and the gains. They see the referral links of the first account, not its notes.
+and without the to-do list, the plan and the gains. They see the referrals of the first account
+with their conditions, not its notes or amounts.
 
 ## Tests
 

@@ -512,6 +512,12 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .offer-name .logo { width: 2.3rem; height: 2.3rem; }
 .bonus strong { font-size: 1.2rem; }
 .offers .terms { margin-top: .4rem; color: var(--soft); white-space: pre-line; }
+.buys { padding-top: .8rem; border-top: 1px solid var(--hair); }
+.buys h4, .buys h5 { margin: 0; font-size: 1.1rem; }
+.buys h5 { margin-top: 1rem; color: var(--soft); font-size: 1rem; }
+.buys p { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; margin: .4rem 0 0; }
+.buys p strong { min-width: 13rem; }
+.buys p span { flex: 1 1 16rem; }
 .offer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: auto; padding-top: .8rem; }
 .setup-note { margin-top: 2.5rem; }
 @media (max-width: 60rem) { .setup { grid-template-columns: 1fr; } }

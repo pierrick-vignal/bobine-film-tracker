@@ -132,7 +132,7 @@ def test_each_person_has_their_own_coffre(server):
 
 def test_the_to_do_list_is_for_the_owner_who_shares_only_the_links(server):
     (anna, _), (bob, _) = join("Anna"), join("Bob")
-    own = {"name": "Amber", "category": "p2p", "status": "core"}
+    own = {"name": "Amber", "category": "p2p", "status": "core", "notes": "Private note"}
     for person, count in ((anna, 1), (bob, 0)):
         account = person.post("/coffre/accounts", data=own).url.path
         home, form = person.get("/coffre").text, person.get(account).text
@@ -141,12 +141,15 @@ def test_the_to_do_list_is_for_the_owner_who_shares_only_the_links(server):
     anna.post("/coffre/accounts/1/entries", data={"day": "2026-01-01", "value_1": "1234"})
     anna.post("/coffre/referrals/1", data={
         "referral": "https://example.com/?ref=abc", "referral_friend": "€10",
-        "referral_mine": "€77", "referral_terms": "Private note",
-        "referral_page": "https://example.com/me"})
+        "referral_mine": "€77", "referral_terms": "€500 in 30 days",
+        "referral_page": "https://example.com/me",
+        "referral_picks": "PEA\n50% World · Example ETF · XX0000000001"})
     page = bob.get("/coffre/referrals").text
-    for text in ('href="https://example.com/?ref=abc"', "€10", "Amber", "recommended setup"):
+    for text in ('href="https://example.com/?ref=abc"', "€10", "€77", "€500 in 30 days", "Amber",
+                 "recommended setup",
+                 "<h5>PEA</h5>", "Example ETF", 'data-copy="XX0000000001"'):
         assert text in page
-    for text in ("1,234", "€77", "Private note", "example.com/me", "/coffre/referrals/1", ">Edit<"):
+    for text in ("1,234", "Private note", "example.com/me", "/coffre/referrals/1", ">Edit<"):
         assert text not in page
     anna.post("/coffre/accounts/1", data=own | {"link": "https://amber.example/private/me"})
     for referral, shown in (("CODE12", 'data-copy="CODE12"'), ("", "Not available yet"),

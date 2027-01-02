@@ -351,7 +351,8 @@ def delete_entry(database: Database, account: ExistingAccount, day: Annotated[st
     return back_to(f"/accounts/{account['id']}")
 
 
-REFERRAL = ("referral", "referral_mine", "referral_friend", "referral_terms", "referral_page")
+REFERRAL = ("referral", "referral_mine", "referral_friend", "referral_terms", "referral_page",
+            "referral_picks")
 
 
 # The recommended setup: an emoji, a title, why, and the categories of the platforms that it takes.
@@ -385,7 +386,8 @@ def shared_referrals() -> list[dict]:
             picture = logo_file(account["name"])
             site = urlsplit(account["link"])
             found.append({name: account[name] for name in (
-                "name", "category", "referral", "referral_friend")} | {
+                "name", "category", "referral", "referral_friend", "referral_mine",
+                "referral_terms", "referral_picks")} | {
                 # Where to type a code. Only the home page: the link can be a private one.
                 "site": f"https://{site.hostname}" if site.hostname else "",
                 "picture": picture and "data:image/png;base64,"

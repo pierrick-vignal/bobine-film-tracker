@@ -14,9 +14,15 @@
     {# The rest of the name tells the members of a section apart. #}
     {% if members|length > 1 and " · " in account.name %}<p>{{ account.name.split(" · ", 1)[1] }}</p>{% endif %}
     {% if account.referral_friend %}<p class="bonus">🎁 <strong>{{ account.referral_friend }}</strong> <span class="soft">for {{ "them" if owner() else "you" }}</span></p>{% endif %}
-    {% if owner() %}
     {% if account.referral_mine %}<p class="bonus">💰 <strong>{{ account.referral_mine }}</strong> <span class="soft">for me</span></p>{% endif %}
     {% if account.referral_terms %}<details><summary>Conditions</summary><p class="terms">{{ account.referral_terms }}</p></details>{% endif %}
+    {% if account.referral_picks %}<div class="buys">
+      <h4>My ETF plan</h4>
+      {% for line in account.referral_picks.splitlines() if line.strip() %}{% set cells = line.split(" · ") %}
+      {% if cells|length > 1 %}<p><strong>{{ cells[0] }}</strong><span>{{ cells[1:-1]|join(" · ") }}</span><button type="button" class="plain" data-copy="{{ cells[-1] }}" title="Copy the ISIN" aria-label="{{ cells[-1] }} of {{ cells[1] }}">{{ cells[-1] }}</button></p>
+      {% else %}<h5>{{ line }}</h5>{% endif %}{% endfor %}
+    </div>{% endif %}
+    {% if owner() %}
     <p class="offer-foot">{% if account.referral %}{{ copy(account, "Copy the link" if account.referral.startswith("https://") else "Copy the code") }}{% elif account.referral_page and account.referral_friend %}<a class="button" href="{{ account.referral_page }}" target="_blank" rel="noreferrer">Find my link</a>{% elif account.referral_friend %}<span class="soft">Link to add</span>{% endif %}<a href="{{ money_path }}/referrals/{{ account.id }}" aria-label="Edit the referral of {{ account.name }}">Edit</a></p>
     {% else %}
     <p class="offer-foot">{% if account.referral.startswith("https://") %}<a class="button" href="{{ account.referral }}" target="_blank" rel="noreferrer" aria-label="Join {{ account.name|platform }}">Join</a>

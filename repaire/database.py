@@ -77,7 +77,7 @@ def initialise() -> None:
         # A database made before these columns existed does not get them from the schema.
         columns = {column["name"] for column in connection.execute("PRAGMA table_info(accounts)")}
         for name in ("referral", "referral_mine", "referral_friend", "referral_terms",
-                     "referral_page"):
+                     "referral_page", "referral_picks"):
             if name not in columns:
                 connection.execute(
                     f"ALTER TABLE accounts ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")

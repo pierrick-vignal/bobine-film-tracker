@@ -9,7 +9,8 @@
     <div class="wide"><label for="referral_page">Page of the platform that shows it</label><input id="referral_page" name="referral_page" type="url" value="{{ account.referral_page }}" placeholder="https://"></div>
     <div><label for="referral_mine">What it brings to me</label><input id="referral_mine" name="referral_mine" value="{{ account.referral_mine }}"></div>
     <div><label for="referral_friend">What it brings to them</label><input id="referral_friend" name="referral_friend" value="{{ account.referral_friend }}"></div>
-    <div class="wide"><label for="referral_terms">Conditions</label><textarea id="referral_terms" name="referral_terms" rows="4">{{ account.referral_terms }}</textarea></div>
+    <div class="wide"><label for="referral_terms">Conditions, shown to them</label><textarea id="referral_terms" name="referral_terms" rows="4">{{ account.referral_terms }}</textarea></div>
+    <div class="wide"><label for="referral_picks">My ETF plan: a title, or “50% World · Name of the ETF · ISIN”, on each line</label><textarea id="referral_picks" name="referral_picks" rows="6">{{ account.referral_picks }}</textarea></div>
     <div><label for="referral_rank">Place in the list</label><input id="referral_rank" name="referral_rank" inputmode="numeric" value="{{ account.referral_rank if account.referral_rank is not none }}"></div>
     <button>Save the referral</button>
   </form>
