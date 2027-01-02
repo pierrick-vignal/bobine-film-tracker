@@ -435,3 +435,10 @@ def test_the_number_of_accounts_is_limited(server, monkeypatch):
     join("Anna")
     _, answer = join("Bob")
     assert answer.status_code == 400 and "no room" in answer.text
+
+
+def test_a_database_stays_open_from_the_start(server, tmp_path):
+    """Two first users at once would block each other on the network disk of the host."""
+    join("Anna")
+    for account in ("1", config.GUEST):
+        assert database.idle[tmp_path / "users" / account / "repaire.db"]

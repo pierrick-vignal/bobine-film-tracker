@@ -87,6 +87,11 @@ def initialise() -> None:
         for name in {"color", "emoji"} - columns:
             connection.execute(
                 f"ALTER TABLE month_lines ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+    if online():
+        # Keep it open from now on: on a network disk, two first users of a database block each
+        # other for the whole timeout, and the first page of a person waited for that.
+        with kept(data_dir() / "repaire.db") as connection:
+            connection.execute("SELECT count(*) FROM accounts").fetchone()
 
 
 def copy_to(target: Path) -> None:
