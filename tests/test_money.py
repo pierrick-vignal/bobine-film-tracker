@@ -853,8 +853,11 @@ def test_a_missing_referral_link_says_where_to_find_it(client, base):
     account = add(client)
     client.post(f"/coffre/referrals/{account}", data={"referral_friend": "1%"})
     assert "Link to add" in client.get("/coffre/referrals").text
-    client.post(f"/coffre/referrals/{account}", data={"referral_page": "https://example.com/me"})
+    page = {"referral_page": "https://example.com/me"}
+    client.post(f"/coffre/referrals/{account}", data=page | {"referral_friend": "1%"})
     assert 'href="https://example.com/me"' in client.get("/coffre/referrals").text
+    client.post(f"/coffre/referrals/{account}", data=page)  # only advised: there is no link to find
+    assert "Find my link" not in client.get("/coffre/referrals").text
     assert client.post(f"/coffre/referrals/{account}", data={
         "referral_page": "javascript:alert(1)"}).status_code == 400
 
