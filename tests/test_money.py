@@ -14,8 +14,8 @@ from repaire.money import banks, portfolio, powens, prices
 from repaire.money import routes as money_routes
 from repaire.money.charts import flow, line_chart, round_steps, tree_map
 
-ACCOUNT = {"name": "Northlend", "category": "p2p", "status": "core", "rate": "11,8", "monthly": "",
-           "minimum": "10", "link": "https://example.com", "automatic": "on"}
+ACCOUNT = {"name": "Northlend", "category": "p2p", "status": "core", "rate": "", "monthly": "",
+           "minimum": "10", "link": "https://example.com"}
 
 
 @pytest.fixture
@@ -66,7 +66,9 @@ def test_deposits_are_not_gains(client, base):
     save(client, "2026-03-01", **{f"value_{account_id}": "1320", f"added_{account_id}": "-200"})
     [account] = portfolio.accounts(base)
     assert (account["value"], account["put_in"], account["gain"]) == (1320, 1300, 20)
-    assert account["income"] == pytest.approx(155.76)
+    base.execute("UPDATE accounts SET rate = 11.8")
+    [account] = portfolio.accounts(base)
+    assert account["income"] == pytest.approx(account["value"] * 0.118)
 
 
 def test_the_yearly_return_is_compounded(client, base):
@@ -154,6 +156,63 @@ def test_account_form_is_checked(client, base):
     assert len(portfolio.accounts(base)) == 1
 
 
+def test_months_keep_the_day_when_they_can():
+    months = portfolio.months_after(date(2026, 11, 30), date(2027, 3, 30))
+    assert [str(day) for day in months] == ["2026-12-30", "2027-01-30", "2027-02-28", "2027-03-30"]
+    assert portfolio.months_after(date(2026, 1, 15), date(2026, 2, 14)) == []
+
+
+def test_the_value_grows_from_the_last_real_one(client, base):
+    today = date.today()
+    account_id = add(client, rate="10", monthly="100")
+    save(client, (today - timedelta(days=1461)).isoformat(), **{f"value_{account_id}": "1000"})
+    [account] = portfolio.accounts(base)
+    # Four years at 10%, compounded, and 48 monthly amounts that each grow from their own day.
+    alone = 1000 * 1.1 ** 4
+    assert account["planned"] == account["put_in"] - 1000 == 4800
+    assert alone + 4800 < account["value"] < alone + 4800 * 1.1 ** 4
+    assert account["known"] == 1000 and account["estimated"]
+    points = portfolio.history(base)
+    assert points[-1] == {"day": today.isoformat(), "value": account["value"], "put_in": 5800}
+    assert 49 <= len(points) <= 50 and points[0]["value"] == 1000
+    assert base.execute("SELECT count(*) FROM entries").fetchone()[0] == 1  # nothing is written
+    page = client.get(f"/coffre/accounts/{account_id}").text
+    assert "estimated, €1,000 on" in page
+    assert "estimated since then" in client.get("/coffre").text
+
+    # A real value starts the estimate again, and the automatic amounts do not count as a gain.
+    save(client, today.isoformat(), **{f"value_{account_id}": "6000"})
+    [account] = portfolio.accounts(base)
+    assert (account["value"], account["put_in"], account["gain"]) == (6000, 5800, 200)
+    assert not account["estimated"]
+    # Typing what was added replaces the automatic amounts.
+    save(client, today.isoformat(), **{f"value_{account_id}": "6000", f"added_{account_id}": "0"})
+    assert portfolio.accounts(base)[0]["put_in"] == 1000
+
+
+def test_rate_alone_monthly_alone_and_what_is_never_estimated(client, base):
+    year = (date.today() - timedelta(days=1461)).isoformat()
+    for name, changes, expected in (
+            ("Rate", {"rate": "10"}, 1464.1), ("Monthly", {"monthly": "10"}, 1480),
+            ("Loss", {"rate": "-10"}, 656.1), ("Neither", {}, 1000),
+            ("Idea", {"monthly": "10", "status": "idea"}, 1000),
+            ("Linked", {"rate": "10", "monthly": "10"}, 1000)):
+        account_id = add(client, name=name, **changes)
+        client.post(f"/coffre/accounts/{account_id}/entries",
+                    data={"day": year, f"value_{account_id}": "1000"})
+        if name == "Linked":
+            base.execute("INSERT INTO bank_links (bank_account, account_id) VALUES (1, ?)",
+                         (account_id,))
+            base.commit()
+        found = {account["name"]: account for account in portfolio.accounts(base)}
+        assert found[name]["value"] == pytest.approx(expected, abs=0.01), name
+    overdrawn = add(client, name="Overdrawn", rate="10")
+    client.post(f"/coffre/accounts/{overdrawn}/entries",
+                data={"day": year, f"value_{overdrawn}": "-50"})
+    found = {account["name"]: account for account in portfolio.accounts(base)}
+    assert found["Overdrawn"]["value"] == -50
+
+
 def test_edit_and_delete(client, base):
     account_id = add(client)
     save(client, "2026-01-01", **{f"value_{account_id}": "100"})
@@ -189,7 +248,7 @@ def test_every_page_opens(client):
 
 
 def test_the_edit_form_gives_back_the_exact_numbers(client, base):
-    account_id = add(client, monthly="12345,67", minimum="1234567")
+    account_id = add(client, rate="11,8", monthly="12345,67", minimum="1234567")
     form = client.get(f"/coffre/accounts/{account_id}").text
     assert 'value="12345.67"' in form and 'value="1234567"' in form and 'value="11.8"' in form
 
@@ -284,16 +343,60 @@ def test_every_line_of_a_long_month_stays_in_the_drawing():
              {"section": "Home", "label": "Rent", "amount": 900}]
     lines += [{"section": f"Section {rank % 7}", "label": str(rank), "amount": 5}
               for rank in range(30)]
-    drawn = flow(portfolio.month([line | {"id": 1} for line in lines], []))
+    drawn = flow(portfolio.month(
+        [line | {"id": 1, "color": "", "emoji": ""} for line in lines], []))
     for node in [drawn["whole"], *drawn["income"], *drawn["sections"], *drawn["lines"]]:
         assert 10 <= node["middle"] <= drawn["height"] - 10
         assert node["y"] >= 0 and node["y"] + node["h"] <= drawn["height"]
 
 
 def test_a_month_balanced_to_the_cent_has_nothing_left_or_missing():
-    lines = [{"id": 1, "section": name, "label": name, "amount": amount} for name, amount in (
+    lines = [{"id": 1, "section": name, "label": name, "amount": amount, "color": "", "emoji": ""}
+             for name, amount in (
         ("Income", 2000.30), ("Home", 1000.10), ("Food", 1000.20))]
     assert portfolio.month(lines, [])["left"] == 0
+
+
+def test_a_line_has_a_color_and_an_emoji_and_changes_section(client, base):
+    def drawn():
+        return flow(portfolio.month(portfolio.month_lines(base), portfolio.accounts(base)))
+
+    def kinds():
+        return {node["label"]: node.get("color") or node["kind"]
+                for node in drawn()["sections"] + drawn()["lines"]}
+
+    for section, label in (("Income", "Salary"), ("Home", "Rent"), ("Home", "Power"),
+                           ("Food", "Market")):
+        client.post("/coffre/cash-flow", data={"section": section, "label": label, "amount": "10"})
+    assert kinds()["Home"] == kinds()["Rent"] == "c2" and kinds()["Food"] == "c3"
+    rent = portfolio.month_lines(base)[1]
+    pink = "#e24d8b"
+    line = {"section": "Home", "label": "Rent", "amount": "10", "color": pink,
+            "emoji": "👨‍👩‍👧‍👦"}
+    page = client.post(f"/coffre/cash-flow/{rent['id']}", data=line).text
+    assert "👨‍👩‍👧‍👦 Rent" in page and f'style="--slice:{pink}"' in page
+    assert (kinds()["Rent"], kinds()["Home"], kinds()["Power"]) == (pink, "c2", "c2")
+    for wrong in ({"color": "red"}, {"color": "#e24d8b;x"}, {"emoji": "house"},
+                  {"emoji": "🏠" * 17}):
+        assert client.post(f"/coffre/cash-flow/{rent['id']}", data=line | wrong).status_code == 400
+
+    # Moving the first line of a section leaves the order of the sections, and their colors.
+    client.post(f"/coffre/cash-flow/{rent['id']}", data=line | {"section": "Food"})
+    assert [(row["section"], row["label"]) for row in portfolio.month_lines(base)] == [
+        ("Income", "Salary"), ("Home", "Power"), ("Food", "Market"), ("Food", "Rent")]
+    assert (kinds()["Home"], kinds()["Food"], kinds()["Rent"]) == ("c2", "c3", pink)
+    parts = {node["label"]: node["part"] for node in drawn()["sections"] + drawn()["lines"]}
+    assert parts["Rent"] == parts["Food"] + ".1"
+
+
+def test_an_older_database_gets_the_color_and_the_emoji(base):
+    base.execute("ALTER TABLE month_lines DROP COLUMN color")
+    base.execute("ALTER TABLE month_lines DROP COLUMN emoji")
+    base.execute("INSERT INTO month_lines (section, label, amount) VALUES ('Home', 'Rent', 5)")
+    base.commit()
+    database.initialise()
+    [line] = portfolio.month_lines(base)
+    assert (line["label"], line["color"], line["emoji"]) == ("Rent", "", "")
 
 
 def test_income_is_recognised_in_any_case(client, base):
@@ -749,7 +852,7 @@ def test_referrals_have_their_own_page(client, base):
 def test_a_missing_referral_link_says_where_to_find_it(client, base):
     account = add(client)
     client.post(f"/coffre/referrals/{account}", data={"referral_friend": "1%"})
-    assert "To add" in client.get("/coffre/referrals").text
+    assert "Link to add" in client.get("/coffre/referrals").text
     client.post(f"/coffre/referrals/{account}", data={"referral_page": "https://example.com/me"})
     assert 'href="https://example.com/me"' in client.get("/coffre/referrals").text
     assert client.post(f"/coffre/referrals/{account}", data={

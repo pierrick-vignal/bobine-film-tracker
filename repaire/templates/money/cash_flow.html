@@ -1,19 +1,21 @@
 {# Everything that can be clicked opens the same dialog, filled by app.js from these attributes. #}
-{% macro opens(item) %}{% if item.edit %} data-edit="{{ money_path }}{{ item.edit }}" data-section="{{ item.section }}" data-label="{{ item.label }}" data-amount="{{ parts.plain(item.value) }}"{% elif item.add %} data-edit="{{ money_path }}/cash-flow" data-section="{{ item.label }}"{% endif %}{% endmacro %}
+{% macro opens(item) %}{% if guest() %}{% elif item.edit %} data-edit="{{ money_path }}{{ item.edit }}" data-section="{{ item.section }}" data-label="{{ item.label }}" data-amount="{{ parts.plain(item.value) }}" data-color="{{ item.color }}" data-emoji="{{ item.emoji }}"{% elif item.add %} data-edit="{{ money_path }}/cash-flow" data-section="{{ item.label }}"{% endif %}{% endmacro %}
 {% macro says(item) %}{% if item.edit %}Change {{ item.label }}, {{ item.value|euros }}{% else %}Add a line to {{ item.label }}, {{ item.value|euros }}{% endif %}{% endmacro %}
-{% macro node(item, side) %}{% set file = item.label|logo if side == "end" else none %}<g{% if item.edit or item.add %} role="button" tabindex="0" aria-label="{{ says(item) }}"{{ opens(item) }}{% endif %}>
+{% macro paint(item) %}{% if item.color %} style="--slice:{{ item.color }}"{% endif %}{% endmacro %}
+{% macro called(item) %}{% if item.emoji %}{{ item.emoji }} {% endif %}{% endmacro %}
+{% macro node(item, side) %}{% set file = item.label|logo if side == "end" and not item.emoji else none %}<g data-part="{{ item.part }}"{% if (item.edit or item.add) and not guest() %} role="button" tabindex="0" aria-label="{{ says(item) }}"{{ opens(item) }}{% endif %}>
     <rect class="hit" x="{{ item.x - (0 if side == "end" else 190) }}" y="{{ ([item.y, item.middle - 13]|min)|round(1) }}" width="{{ 330 if side == "end" else 200 }}" height="{{ ([item.h, 26]|max)|round(1) }}"/>
-    <rect class="{{ item.kind }}" x="{{ item.x }}" y="{{ item.y|round(1) }}" width="10" height="{{ item.h|round(1) }}" rx="2"/>{% if file %}<image href="{{ file }}" x="{{ item.x + 20 }}" y="{{ (item.middle - 11)|round(1) }}" width="22" height="22"/>{% endif %}
-    <text x="{{ item.x + (50 if file else 22) if side == "end" else item.x - 12 }}" y="{{ (item.middle + 5)|round(1) }}"{% if side != "end" %} text-anchor="end"{% endif %}{% if side == "middle" %} class="strong"{% endif %}>{{ item.label|truncate(30 if side == "end" else 18, true, "…", 0) }} <tspan>{{ item.value|euros }}</tspan></text></g>{% endmacro %}
-{% macro row(item, class="") %}<li{% if class %} class="{{ class }}"{% endif %}>{% if item.edit or item.add %}<button type="button" class="plain" aria-label="{{ says(item) }}"{{ opens(item) }}>{% endif %}{% if not class %}<span class="dot {{ item.kind }}"></span>{% endif %}{{ item.label }}<strong>{{ item.value|euros }}</strong>{% if item.edit or item.add %}</button>{% endif %}</li>{% endmacro %}
+    <rect class="{{ item.kind }}"{{ paint(item) }} x="{{ item.x }}" y="{{ item.y|round(1) }}" width="10" height="{{ item.h|round(1) }}" rx="2"/>{% if file %}<image href="{{ file }}" x="{{ item.x + 20 }}" y="{{ (item.middle - 11)|round(1) }}" width="22" height="22"/>{% endif %}
+    <text x="{{ item.x + (50 if file else 22) if side == "end" else item.x - 12 }}" y="{{ (item.middle + 5)|round(1) }}"{% if side != "end" %} text-anchor="end"{% endif %}{% if side == "middle" %} class="strong"{% endif %}>{{ called(item) }}{{ item.label|truncate(30 if side == "end" else 18, true, "…", 0) }} <tspan>{{ item.value|euros }}</tspan></text></g>{% endmacro %}
+{% macro row(item, class="") %}<li{% if class %} class="{{ class }}"{% endif %}>{% if (item.edit or item.add) and not guest() %}<button type="button" class="plain" aria-label="{{ says(item) }}"{{ opens(item) }}>{% endif %}{% if not class %}<span class="dot {{ item.kind }}"{{ paint(item) }}></span>{% endif %}{{ called(item) }}{{ item.label }}<strong>{{ item.value|euros }}</strong>{% if (item.edit or item.add) and not guest() %}</button>{% endif %}</li>{% endmacro %}
 <section class="block" id="cash-flow" aria-labelledby="flow-title">
   <div class="section-head"><h2 id="flow-title">Cash flow</h2>
-  <div class="tabs"><button type="button" class="plain" data-edit="{{ money_path }}/cash-flow" data-section="{{ income }}">Add income</button><button type="button" class="plain" data-edit="{{ money_path }}/cash-flow" data-section="">Add an expense</button></div></div>
+  {% if not guest() %}<div class="tabs"><button type="button" class="plain" data-edit="{{ money_path }}/cash-flow" data-section="{{ income }}">Add income</button><button type="button" class="plain" data-edit="{{ money_path }}/cash-flow" data-section="">Add an expense</button></div>{% endif %}</div>
   {% if flow %}
-  <p class="say"><em>{{ month.comes|euros }}</em> comes in. {{ month.spent|euros }} is spent, {{ month.put_aside|euros }} is invested, {% if month.left >= 0 %}<em>{{ month.left|euros }}</em> is left over.{% else %}<em>{{ (-month.left)|euros }}</em> is missing.{% endif %}</p>
-  <p class="soft">A typical month. Click an amount to change it, or a section to add a line to it.</p>
+  <p class="say"><em>{{ month.comes|euros }}</em> comes in. {{ month.spent|euros }} is spent, {% if owner() or month.put_aside %}{{ month.put_aside|euros }} is invested, {% endif %}{% if month.left >= 0 %}<em>{{ month.left|euros }}</em> is left over.{% else %}<em>{{ (-month.left)|euros }}</em> is missing.{% endif %}</p>
+  <p class="soft">A typical month.{% if not guest() %} Click an amount to change it, a section to add a line to it, or drag an expense to another section.{% endif %}</p>
   <div class="flow"><svg viewBox="-40 0 1400 {{ flow.height }}" role="group" aria-label="Cash flow of a typical month">
-    {% for band in flow.bands %}<path class="{{ band.kind }}" d="{{ band.path }}"{{ opens(band.node) }}><title>{{ band.label }}: {{ band.value|euros }}</title></path>{% endfor %}
+    {% for band in flow.bands %}<path class="{{ band.kind }}"{{ paint(band.node) }} data-part="{{ band.node.part }}" d="{{ band.path }}"{{ opens(band.node) }}><title>{{ band.label }}: {{ band.value|euros }}</title></path>{% endfor %}
     {% for item in flow.income %}{{ node(item, "start") }}{% endfor %}
     <rect class="income" x="{{ flow.whole.x }}" y="{{ flow.whole.y|round(1) }}" width="10" height="{{ flow.whole.h|round(1) }}" rx="2"/><text class="strong" x="{{ flow.whole.x + 5 }}" y="{{ (flow.whole.y - 12)|round(1) }}" text-anchor="middle">{{ flow.whole.label }} <tspan>{{ flow.whole.value|euros }}</tspan></text>
     {% for item in flow.sections %}{{ node(item, "end" if item.kind == "left" else "middle") }}{% endfor %}
@@ -24,14 +26,35 @@
     {% for line in flow.lines if line.parent is sameas item %}{{ row(line, "line") }}{% endfor %}{% endfor %}
   </ul>
   {% else %}<p class="empty-chart">Add what comes in, then what you spend in a typical month. The drawing shows where the money goes and what is left.</p>{% endif %}
-  <dialog class="flow-edit" aria-labelledby="flow-edit-title"><form method="post">
+  {% if not guest() %}<dialog class="flow-edit" aria-labelledby="flow-edit-title"><form method="post">
     <h3 id="flow-edit-title"></h3>
     <label data-own>Name<input name="label" autocomplete="off"></label>
     <label data-own>Section<input name="section" list="sections" autocomplete="off"></label>
     <datalist id="sections">{% for name in sections %}<option value="{{ name }}">{% endfor %}</datalist>
-    <label>Each month, in €<input name="amount" inputmode="decimal" autocomplete="off"></label>
+    <label>Each month<span class="unit"><input name="amount" inputmode="decimal" autocomplete="off"><span>€</span></span></label>
+    <div class="picks" data-own>
+      <input type="hidden" name="emoji"><input type="hidden" name="color">
+      <button type="button" class="plain" popovertarget="pick-emoji"><span data-shows="emoji"></span></button>
+      <button type="button" class="plain" popovertarget="pick-color"><span class="ball" data-shows="ball"></span><span data-shows="color"></span></button>
+    </div>
+    <div popover id="pick-emoji" class="menu" aria-label="Choose an emoji">
+      <input type="search" placeholder="Search, or paste any emoji" aria-label="Search an emoji" autocomplete="off">
+      <p class="themes">{% for theme, emojis in themes %}<button type="button" class="plain" data-theme="{{ loop.index }}" title="{{ theme }}" aria-label="{{ theme }}">{{ emojis[0][0] }}</button>{% endfor %}</p>
+      <div class="emojis"><button type="button" class="plain none" data-pick-emoji="">No emoji</button>{% for theme, emojis in themes %}
+        <section id="theme-{{ loop.index }}"><h4>{{ theme }}</h4><p>{% for emoji, name in emojis %}<button type="button" class="plain" data-pick-emoji="{{ emoji }}" title="{{ name }}">{{ emoji }}</button>{% endfor %}</p></section>{% endfor %}
+        <p class="soft" data-nothing hidden>No emoji with this name.</p></div>
+    </div>
+    <div popover id="pick-color" class="menu" aria-label="Choose a color">
+      <button type="button" class="plain none" data-pick-color="">Automatic</button>
+      <p class="balls">{% for name, color in colors.items() %}<button type="button" class="ball" data-pick-color="{{ color }}" style="--slice:{{ color }}" title="{{ name }}" aria-label="{{ name }}"></button>{% endfor %}<button type="button" class="ball any" title="Any color" aria-label="Any color" aria-expanded="false"></button></p>
+      <div class="spectrum" hidden>
+        <div class="shades"><i></i></div>
+        <input type="range" class="hue" min="0" max="359" aria-label="Hue">
+        <label>Code<input class="code" maxlength="7" autocomplete="off" spellcheck="false"></label>
+      </div>
+    </div>
     <p class="soft" data-plan>This is the amount planned on the account. Leave it empty to stop.</p>
     <p class="problem" role="alert" hidden></p>
     <div><button>Save</button><button type="button" class="quiet" data-close>Cancel</button><button class="quiet" data-delete formnovalidate>Delete</button></div>
-  </form></dialog>
+  </form></dialog>{% endif %}
 </section>

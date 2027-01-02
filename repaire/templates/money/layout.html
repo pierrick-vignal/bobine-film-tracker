@@ -6,12 +6,14 @@
 <header class="bar">
   <a class="brand" href="{{ money_path }}"><img src="/static/money.svg" alt="">{{ money_name }}</a>
   <nav>
-    {% for key, label in [("home", "Home"), ("accounts", "Accounts"), ("update", "Update"), ("todo", "To do"), ("referrals", "Referrals")] %}
+    {% for key, label in [("home", "Home"), ("accounts", "Accounts"), ("update", "Update"), ("todo", "To do"), ("referrals", "Referrals")] if owner() or key in ("home", "accounts") or key in ("update", "referrals") and not guest() %}
     <a href="{{ money_path }}{{ "/" ~ key if key != "home" }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
-  {% with app_path = money_path %}{% include "settings_link.html" %}{% endwith %}
+  {% with app_path = money_path %}{% if online() %}{% include "account_link.html" %}{% else %}{% include "settings_link.html" %}{% endif %}{% endwith %}
   {% include "home_link.html" %}
 </header>
-<div class="page"><main>{% block main %}{% endblock %}</main></div>
+<div class="page">
+{% if guest() %}<p class="notice">These accounts are an invented example. <a href="/login?to={{ money_path }}">Sign in</a> to open yours: each person only sees their own.</p>{% endif %}
+<main>{% block main %}{% endblock %}</main></div>
 {% endblock %}

@@ -2,7 +2,10 @@
 
 import re
 import sqlite3
+from calendar import monthrange
 from datetime import date, timedelta
+
+from .. import config
 
 # The keys of these lists are also the names of the colours in style.css.
 CATEGORIES = {
@@ -13,6 +16,8 @@ CATEGORIES = {
     "retirement": "Employee savings",
     "property": "Property crowdfunding",
 }
+# Everyone but the owner gets a short version of the app: fewer kinds, fields and figures.
+SIMPLE = {"stocks": "Investments", "savings": "Savings", "cash": "Cash"}
 STATUSES = {"core": "In the plan", "testing": "Testing", "leaving": "Leaving", "idea": "Idea"}
 AVAILABLE = {"today": "Today", "week": "This week", "year": "Within a year", "later": "Later",
              "condition": "On condition"}
@@ -34,6 +39,10 @@ NUMBER = re.compile(r"-?\d{1,12}(\.\d+)?")
 THOUSANDS = re.compile(r"-?[1-9]\d{0,2}([.,]\d{3})*")
 
 
+def categories() -> dict[str, str]:
+    return CATEGORIES if config.owner() else SIMPLE
+
+
 def read_number(text: str) -> float | None:
     """Read an amount typed the French or the English way; empty gives None.
 
@@ -53,22 +62,65 @@ def read_number(text: str) -> float | None:
     return float(text)
 
 
+def months_after(start: date, until: date) -> list[date]:
+    """The same day of each following month, or the last day of a shorter month."""
+    found = []
+    for index in range(start.month, start.month + (until.year - start.year + 1) * 12):
+        year, month = start.year + index // 12, index % 12 + 1
+        day = date(year, month, min(start.day, monthrange(year, month)[1]))
+        if day > until:
+            break
+        found.append(day)
+    return found
+
+
+def estimate(account: dict, day: date) -> tuple[float, float]:
+    """The likely value on a day after the last real one, and the money added by then.
+
+    The yearly rate is compounded, and the monthly amount comes on the day of the last real value.
+    """
+    last = date.fromisoformat(account["updated_on"])
+    if not account["grows"] or day <= last:
+        return account["known"], 0
+
+    def grown(amount: float, since: date) -> float:
+        years = (day - since).days / 365.25
+        return amount * (1 + (account["rate"] or 0) / 100) ** years if amount > 0 else amount
+
+    monthly = 0 if account["status"] == "idea" else account["monthly"] or 0
+    deposits = months_after(last, day) if monthly else []
+    value = grown(account["known"], last) + sum(grown(monthly, since) for since in deposits)
+    return round(value, 2), round(monthly * len(deposits), 2)
+
+
 def accounts(database: sqlite3.Connection) -> list[dict]:
-    """Every account with its last value, the money put in and the gain."""
+    """Every account with its value today, the money put in and the gain.
+
+    "known" is the last real value. The accounts filled by a bank are never estimated.
+    """
     entries: dict[int, list[sqlite3.Row]] = {}
     for entry in database.execute("SELECT * FROM entries ORDER BY day"):
         entries.setdefault(entry["account_id"], []).append(entry)
-    found = []
+    linked = {row["account_id"] for row in database.execute("SELECT account_id FROM bank_links")}
+    found, today = [], date.today()
     for row in database.execute("SELECT * FROM accounts"):
         own = entries.get(row["id"], [])
-        value = own[-1]["value"] if own else None
-        put_in = own[0]["value"] + sum(entry["added"] for entry in own[1:]) if own else None
-        found.append(dict(row) | {
-            "available": available(dict(row)),
-            "value": value, "put_in": put_in, "updated_on": own[-1]["day"] if own else None,
-            "gain": value - put_in if len(own) > 1 else None,
-            "income": (value or 0) * (row["rate"] or 0) / 100,
-        })
+        account = dict(row) | {
+            "available": available(dict(row)), "value": None, "put_in": None, "gain": None,
+            "known": own[-1]["value"] if own else None, "planned": 0,
+            "updated_on": own[-1]["day"] if own else None,
+            "grows": bool(own and row["id"] not in linked and (
+                row["rate"] or row["monthly"] and row["status"] != "idea")),
+        }
+        account["estimated"] = account["grows"] and account["updated_on"] < today.isoformat()
+        if own:
+            account["value"], account["planned"] = estimate(account, today)
+            account["put_in"] = (own[0]["value"] + sum(entry["added"] for entry in own[1:])
+                                 + account["planned"])
+            if len(own) > 1 or account["estimated"]:
+                account["gain"] = account["value"] - account["put_in"]
+        account["income"] = (account["value"] or 0) * (row["rate"] or 0) / 100
+        found.append(account)
     order = list(CATEGORIES)
     return sorted(found, key=lambda account: (
         order.index(account["category"]), -(account["value"] or 0), account["name"].lower()))
@@ -84,28 +136,41 @@ def totals(found: list[dict]) -> dict:
         "overdrawn": sum(min(account["value"], 0) for account in held),
         "gain": sum(account["gain"] or 0 for account in held), "income": income,
         "rate": income / value * 100 if value > 0 else 0,
+        "updated_on": max((account["updated_on"] for account in held), default=None),
+        "estimated": any(account["estimated"] for account in held),
         "monthly": sum(account["monthly"] or 0 for account in found if account["status"] != "idea"),
     }
 
 
 def history(database: sqlite3.Connection, account_id: int | None = None) -> list[dict]:
-    """Total value and money put in, for each day with an entry.
+    """Total value and money put in, for each day with an entry, then each month until today.
 
-    Between two entries, an account keeps its last known value.
+    Between two entries, an account keeps its last known value. After its last one, it is estimated.
     """
+    found = {account["id"]: account for account in accounts(database)
+             if account_id in (None, account["id"])}
+    days: dict[str, list[sqlite3.Row]] = {}
+    for entry in database.execute("SELECT * FROM entries ORDER BY day"):
+        if entry["account_id"] in found:
+            days.setdefault(entry["day"], []).append(entry)
+    if any(account["estimated"] for account in found.values()):
+        today = date.today()
+        for day in (*months_after(date.fromisoformat(max(days)), today), today):
+            days.setdefault(day.isoformat(), [])
     values: dict[int, float] = {}
-    put_in = 0.0
-    points: dict[str, dict] = {}
-    for entry in database.execute(
-            "SELECT * FROM entries WHERE ? IS NULL OR account_id = ? ORDER BY day",
-            (account_id, account_id)):
-        known = entry["account_id"] in values
-        put_in += entry["added"] if known else entry["value"]
-        values[entry["account_id"]] = entry["value"]
-        points[entry["day"]] = {
-            "day": entry["day"], "value": round(sum(values.values()), 2),
-            "put_in": round(put_in, 2)}
-    return list(points.values())
+    put_in: dict[int, float] = {}
+    points = []
+    for day in sorted(days):
+        for entry in days[day]:
+            own = entry["account_id"]
+            put_in[own] = put_in[own] + entry["added"] if own in values else entry["value"]
+            values[own] = entry["value"]
+        now = [estimate(found[own], date.fromisoformat(day))
+               if day > found[own]["updated_on"] else (values[own], 0) for own in values]
+        points.append({
+            "day": day, "value": round(sum(value for value, _ in now), 2),
+            "put_in": round(sum(put_in.values()) + sum(planned for _, planned in now), 2)})
+    return points
 
 
 def yearly_return(database: sqlite3.Connection, account_id: int | None = None) -> float | None:
@@ -164,12 +229,15 @@ def splits(found: list[dict]) -> list[dict]:
     """The same accounts grouped four ways, for the map of the home page."""
     held = [account for account in found if (account["value"] or 0) > 0]
     ways = [
-        ("type", "Type", CATEGORIES, lambda account: account["category"]),
+        ("type", "Type", categories(), lambda account: account["category"]),
         ("when", "Availability", AVAILABLE, lambda account: account["available"]),
         ("yield", "Expected yield", YIELDS, lambda account: next(
             name for name, least in LEAST_YIELD.items() if (account["rate"] or 0) >= least)),
         ("plan", "Your plan", STATUSES, lambda account: account["status"]),
     ]
+    if not config.owner():
+        rated = any(account["rate"] is not None for account in held)
+        ways = [way for way in ways if way[0] == "type" or way[0] == "yield" and rated]
     made = []
     for key, label, names, choose in ways:
         groups = [{"key": name, "label": title, "accounts": [
@@ -179,6 +247,16 @@ def splits(found: list[dict]) -> list[dict]:
             group | {"value": sum(account["value"] for account in group["accounts"])}
             for group in groups if group["accounts"]]})
     return made if held else []
+
+
+# Proposed for a line of the cash flow, next to a picker that gives all the others.
+COLORS = {
+    "Red": "#e5322d", "Orange": "#f5761a", "Amber": "#f5a816", "Yellow": "#fde047",
+    "Lime": "#a3e635", "Green": "#22b455", "Teal": "#12a594", "Cyan": "#22d3ee",
+    "Sky": "#7cc4ff", "Blue": "#338ced", "Navy": "#27408b", "Indigo": "#5b5bd6",
+    "Violet": "#8e4ec6", "Magenta": "#d43fd4", "Pink": "#f472b6", "Rose": "#be185d",
+    "Brown": "#8b5e3c", "Beige": "#dcc9a3", "White": "#ffffff", "Grey": "#8d949d",
+    "Black": "#000000"}
 
 
 def month_lines(database: sqlite3.Connection) -> list[dict]:
@@ -193,6 +271,7 @@ def month(lines: list[dict], found: list[dict]) -> dict:
     income, spending = [], {}
     for line in lines:
         part = {"label": line["label"], "value": line["amount"], "section": line["section"],
+                "color": line["color"], "emoji": line["emoji"],
                 "edit": f"/cash-flow/{line['id']}"}
         (income if line["section"] == INCOME
          else spending.setdefault(line["section"], [])).append(part)

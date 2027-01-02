@@ -1,20 +1,20 @@
 {% extends "money/layout.html" %}
 {% block title %}Accounts – {{ money_name }}{% endblock %}
 {% block main %}
-<div class="page-head"><h1>Accounts</h1><a class="button" href="{{ money_path }}/accounts/new">Add an account</a></div>
+<div class="page-head"><h1>Accounts</h1>{% if not guest() %}<a class="button" href="{{ money_path }}/accounts/new">Add an account</a>{% endif %}</div>
 {{ parts.examples_notice() }}
 {% if not found %}<p>No account yet.</p>{% else %}
 <div class="scroll"><table class="accounts" data-sort>
-  <thead><tr><th>Platform</th><th aria-sort="descending">Value</th><th>Share</th><th>Available</th><th>Expected</th><th>Per year</th><th>Gain</th><th>Your plan</th></tr></thead>
+  <thead><tr><th>Platform</th><th aria-sort="descending">Value</th><th>Share</th>{% if owner() %}<th>Available</th>{% endif %}<th>Expected</th><th>Per year</th>{% if owner() %}<th>Gain</th>{% endif %}{% if owner() %}<th>Your plan</th>{% endif %}</tr></thead>
   <tbody>{% for account in found %}<tr class="{{ account.category }}">
     <th scope="row" data-key="{{ account.name|lower }}"><div class="platform">{{ parts.logo(account) }}<a href="{{ parts.link(account.id) }}"><span>{{ account.name }}<small>{{ categories[account.category] }}</small></span></a></div></th>
-    <td data-key="{{ account.value or 0 }}">{{ account.value|euros }}</td>
+    <td data-key="{{ account.value or 0 }}">{{ account.value|euros }}{% if account.estimated %}<small>estimated</small>{% endif %}</td>
     <td data-key="{{ account.value or 0 }}">{% if account.value and account.value > 0 %}<span class="share" style="--part:{{ (account.value / totals.positive)|round(4) }}"></span>{{ "%.1f"|format(account.value / totals.positive * 100) }}%{% else %}–{% endif %}</td>
-    <td data-key="{{ (availability|list).index(account.available) }}">{% if account.value %}{{ availability[account.available] }}{% else %}–{% endif %}</td>
+    {% if owner() %}<td data-key="{{ (availability|list).index(account.available) }}">{% if account.value %}{{ availability[account.available] }}{% else %}–{% endif %}</td>{% endif %}
     <td data-key="{{ account.rate or 0 }}">{% if account.rate is not none %}{{ "%.1f"|format(account.rate) }}%{% else %}–{% endif %}</td>
     <td data-key="{{ account.income }}">{{ (account.income or none)|euros }}</td>
-    <td data-key="{{ account.gain or 0 }}">{{ account.gain|euros(True) }}</td>
-    <td data-key="{{ (statuses|list).index(account.status) }}">{{ parts.status(account) }}{% if account.next_step %}<small>{{ account.next_step }}</small>{% endif %}</td>
+    {% if owner() %}<td data-key="{{ account.gain or 0 }}">{{ account.gain|euros(True) }}</td>{% endif %}
+    {% if owner() %}<td data-key="{{ (statuses|list).index(account.status) }}">{{ parts.status(account) }}{% if account.next_step %}<small>{{ account.next_step }}</small>{% endif %}</td>{% endif %}
   </tr>{% endfor %}</tbody>
 </table></div>
 {% endif %}

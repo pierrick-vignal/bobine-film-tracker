@@ -101,16 +101,23 @@ def flow(month: dict) -> dict | None:
     if month["left"] > 0:
         sections.append({"label": "Left over", "kind": "left", "lines": [],
                          "value": month["left"]})
-    sections += [{"label": label, "kind": f"c{rank}" if rank <= 6 else "c0", "lines": lines,
-                  "add": True}
-                 for rank, (label, lines) in enumerate(month["spending"].items(), 2)]
+    for rank, (label, lines) in enumerate(month["spending"].items(), 2):
+        chosen = {line["color"] for line in lines}  # a section follows the color of all its lines
+        sections.append({"label": label, "kind": f"c{rank}" if rank <= 6 else "c0", "lines": lines,
+                         "add": True, "color": chosen.pop() if len(chosen) == 1 else ""})
     sections = [{"value": sum(line["value"] for line in section["lines"])} | section
                 for section in sections if section["lines"] or "value" in section]
     total = sum(node["value"] for node in income)
     if not total:
         return None
-    lines = [line | {"kind": section["kind"], "parent": section}
-             for section in sections for line in section["lines"]]
+    # "part" names what lights up together: a section, "s1", lights up its lines, "s1.0", "s1.1"...
+    for rank, node in enumerate(income):
+        node["part"] = f"i{rank}"
+    for rank, section in enumerate(sections):
+        section["part"] = f"s{rank}"
+    lines = [line | {"kind": section["kind"], "parent": section,
+                     "part": f"{section['part']}.{rank}"}
+             for section in sections for rank, line in enumerate(section["lines"])]
     scale = max(FLOW_HEIGHT, 34 * len(lines), 60 * len(sections)) * 0.72 / total
     whole = {"label": "Comes in" if month["left"] >= 0 else "Goes out", "value": total,
              "kind": "income"}

@@ -149,8 +149,9 @@ document.addEventListener("click", async (event) => {
   if (!button) return;
   try {
     await navigator.clipboard.writeText(button.dataset.copy);
+    const label = button.ariaLabel?.split(" of ")[0] ?? "Copy";
     button.textContent = "Copied";
-    setTimeout(() => { button.textContent = "Copy"; }, 1500);
+    setTimeout(() => { button.textContent = label; }, 1500);
   } catch {
     prompt("Copy this link:", button.dataset.copy);
   }
@@ -280,7 +281,7 @@ function readChart(plot, index) {
   const [value, day, putIn] = tip.children;
   value.textContent = money.format(point.value);
   day.textContent = new Date(`${point.day}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  putIn.textContent = `${money.format(point.put_in)} invested`;
+  if (putIn) putIn.textContent = `${money.format(point.put_in)} invested`;
   plot.setAttribute("aria-valuenow", plot.dataset.index);
   plot.setAttribute("aria-valuetext", [...tip.children].map((part) => part.textContent).join(", "));
   tip.style.left = `${point.x}%`;
@@ -330,17 +331,46 @@ for (const table of document.querySelectorAll("[data-sort]")) {
   });
 }
 
+// The browser writes its own messages in the language of the computer: these match the pages.
+document.addEventListener("invalid", ({ target }) => {
+  target.setCustomValidity("");
+  const wrong = target.validity;
+  target.setCustomValidity(
+    wrong.valid ? ""
+      : wrong.valueMissing ? "Fill in this field."
+      : wrong.typeMismatch ? "Type a full address, such as https://example.com."
+      : wrong.tooShort ? `Type at least ${target.minLength} characters.`
+      : wrong.rangeOverflow && target.type === "date" ? "The date cannot be in the future."
+      : "This value is not valid.");
+}, true);
+document.addEventListener("input", ({ target }) => target.setCustomValidity?.(""));
+
 // Coffre: change the cash flow from its drawing. The server draws it again after each change.
+// It returns the message to show when nothing was saved.
+async function saveLine(url, values) {
+  const page = await loadPage(url, { method: "POST", body: new URLSearchParams(values) });
+  if (!page) return "Nothing was saved.";
+  const drawn = page.getElementById("cash-flow");
+  if (!drawn) return page.querySelector("h1")?.textContent || "Nothing was saved.";
+  document.getElementById("cash-flow").replaceChildren(...drawn.childNodes);
+  document.querySelector(".worth")?.replaceWith(page.querySelector(".worth"));
+  return "";
+}
+
 function editLine(item) {
   const box = document.querySelector(".flow-edit");
   const form = box.querySelector("form");
-  const { edit, section = "", label = "", amount = "" } = item.dataset;
+  const { edit, section = "", label = "", amount = "", color = "", emoji = "" } = item.dataset;
   const planned = edit.endsWith("/monthly");
   const problem = form.querySelector("[role=alert]");
   form.action = edit;
+  for (const field of form.elements) field.setCustomValidity("");
   form.section.value = section;
   form.label.value = label;
   form.amount.value = amount;
+  form.color.value = color;
+  form.emoji.value = emoji;
+  showPicks(form);
   for (const own of form.querySelectorAll("[data-own]")) own.hidden = planned;
   form.section.required = form.label.required = form.amount.required = !planned;
   form.querySelector("[data-plan]").hidden = !planned;
@@ -351,7 +381,7 @@ function editLine(item) {
   if (matchMedia("(min-width: 45.01rem)").matches) {
     const spot = item.getBoundingClientRect();
     const place = (start, size, room) => `${Math.max(16, Math.min(start, room - size - 16))}px`;
-    box.style.left = place(spot.left, box.offsetWidth, innerWidth);
+    box.style.left = place(spot.left, box.offsetWidth, document.documentElement.clientWidth);
     box.style.top = place(spot.top, box.offsetHeight, innerHeight);
   }
   const first = label ? form.amount : section ? form.label : form.section;
@@ -361,31 +391,207 @@ function editLine(item) {
     event.preventDefault();
     event.stopPropagation();
     const erase = "delete" in (event.submitter?.dataset ?? {});
-    const page = await loadPage(erase ? `${edit}/delete` : edit, { method: "POST", body: new URLSearchParams(new FormData(form)) });
-    if (!page) return;
-    const drawn = page.getElementById("cash-flow");
-    if (!drawn) {
-      problem.textContent = page.querySelector("h1")?.textContent || "Nothing was saved.";
+    const error = await saveLine(erase ? `${edit}/delete` : edit, new FormData(form));
+    if (error) {
+      problem.textContent = error;
       problem.hidden = false;
       return;
     }
     box.close();
-    document.getElementById("cash-flow").replaceChildren(...drawn.childNodes);
-    document.querySelector(".worth")?.replaceWith(page.querySelector(".worth"));
     const items = [...document.querySelectorAll("#cash-flow :is([role=button], button)")].filter((other) => other.checkVisibility());
-    (items.find((other) => other.dataset.edit === edit && (label || other.dataset.section === section)) ?? items[0])
+    (items.find((other) => other.dataset.edit === edit && (label || other.dataset.section === section))
+      ?? items.find((other) => other.dataset.label === form.label.value) ?? items[0])
       ?.focus({ preventScroll: true });
   };
 }
 
+// The two menus of this form. The color is kept as hue, saturation and brightness while the picker
+// is open: a grey or a black would otherwise lose its hue.
+let shade = [210, 0.8, 0.9];
+
+function toHex([hue, saturation, bright]) {
+  const part = (n) => {
+    const k = (n + hue / 60) % 6;
+    return Math.round(255 * bright * (1 - saturation * Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return `#${[5, 3, 1].map((n) => part(n).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function fromHex(hex) {
+  const [red, green, blue] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255);
+  const top = Math.max(red, green, blue);
+  const spread = top - Math.min(red, green, blue);
+  if (!spread) return [shade[0], 0, top];
+  const turn = top === red ? (green - blue) / spread : top === green ? 2 + (blue - red) / spread : 4 + (red - green) / spread;
+  return [(turn * 60 + 360) % 360, spread / top, top];
+}
+
+function showPicks(form) {
+  const color = form.color.value;
+  const shows = (name) => form.querySelector(`[data-shows=${name}]`);
+  shows("emoji").textContent = form.emoji.value ? `${form.emoji.value} Emoji` : "Emoji";
+  const ball = form.querySelector(`[data-pick-color="${color}"]`);
+  shows("color").textContent = color ? ball?.title ?? color : "Color";
+  shows("ball").style.setProperty("--slice", color);
+  for (const other of form.querySelectorAll(".balls .ball")) {
+    other.setAttribute("aria-pressed", String(Boolean(color) && (other === ball || !ball && other.matches(".any"))));
+  }
+  const menu = form.querySelector("#pick-color");
+  menu.style.setProperty("--hue", shade[0]);
+  menu.querySelector(".hue").value = shade[0];
+  menu.querySelector("i").style.cssText = `left:${shade[1] * 100}%;top:${(1 - shade[2]) * 100}%;background:${toHex(shade)}`;
+  const code = menu.querySelector(".code");
+  if (code !== document.activeElement) code.value = color || toHex(shade);
+}
+
+function pickShade(form, next) {
+  shade = next;
+  form.color.value = toHex(shade);
+  showPicks(form);
+}
+
+function pickEmoji(form, emoji) {
+  form.emoji.value = emoji;
+  showPicks(form);
+  form.querySelector("#pick-emoji").hidePopover();
+}
+
+document.addEventListener("toggle", ({ target, newState }) => {
+  if (!target.matches?.(".menu") || newState !== "open") return;
+  const button = target.parentElement.querySelector(`[popovertarget=${target.id}]`).getBoundingClientRect();
+  const place = (start, size, room) => `${Math.max(8, Math.min(start, room - size - 8))}px`;
+  target.style.left = place(button.left, target.offsetWidth, document.documentElement.clientWidth);
+  target.style.top = place(button.bottom + 4, target.offsetHeight, innerHeight);
+  if (target.id === "pick-emoji") {
+    const search = target.querySelector("input");
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    search.focus();
+  }
+}, true);
+
+document.addEventListener("click", ({ target }) => {
+  const form = target.closest(".menu")?.closest("form");
+  if (!form) return;
+  const emoji = target.closest("[data-pick-emoji]");
+  const color = target.closest("[data-pick-color]")?.dataset.pickColor;
+  const theme = target.closest("[data-theme]");
+  if (emoji) pickEmoji(form, emoji.dataset.pickEmoji);
+  if (theme) document.getElementById(`theme-${theme.dataset.theme}`).scrollIntoView({ block: "nearest" });
+  if (color !== undefined) {
+    form.color.value = color;
+    if (color) shade = fromHex(color);
+    showPicks(form);
+    form.querySelector("#pick-color").hidePopover();
+  }
+  if (target.matches(".any")) {
+    const spectrum = form.querySelector(".spectrum");
+    spectrum.hidden = !spectrum.hidden;
+    target.setAttribute("aria-expanded", String(!spectrum.hidden));
+    const menu = form.querySelector("#pick-color"); // it has grown: keep it on the screen
+    menu.style.top = `${Math.max(8, Math.min(menu.offsetTop, innerHeight - menu.offsetHeight - 8))}px`;
+  }
+});
+
+for (const kind of ["pointerdown", "pointermove"]) {
+  document.addEventListener(kind, (event) => {
+    const area = event.target.closest?.(".shades");
+    if (!area || !(event.buttons & 1)) return;
+    if (kind === "pointerdown") area.setPointerCapture(event.pointerId); // also outside the square
+    const box = area.getBoundingClientRect();
+    const part = (at, start, size) => Math.max(0, Math.min(1, (at - start) / size));
+    pickShade(area.closest("form"), [shade[0], part(event.clientX, box.left, box.width), 1 - part(event.clientY, box.top, box.height)]);
+  });
+}
+
+document.addEventListener("input", ({ target }) => {
+  if (target.matches(".hue")) pickShade(target.form, [Number(target.value), shade[1], shade[2]]);
+  if (target.matches(".code")) {
+    const hex = `#${target.value.replace("#", "").toLowerCase()}`;
+    if (/^#[0-9a-f]{6}$/.test(hex)) pickShade(target.form, fromHex(hex));
+  }
+  if (target.matches("#pick-emoji input")) {
+    const wanted = target.value.trim().toLowerCase();
+    if (/\p{Extended_Pictographic}/u.test(wanted)) return pickEmoji(target.form, target.value.trim());
+    let any = false;
+    for (const theme of target.parentElement.querySelectorAll("section")) {
+      const whole = theme.querySelector("h4").textContent.toLowerCase().includes(wanted);
+      for (const emoji of theme.querySelectorAll("button")) emoji.hidden = !whole && !emoji.title.includes(wanted);
+      theme.hidden = !theme.querySelector("button:not([hidden])");
+      any ||= !theme.hidden;
+    }
+    target.parentElement.querySelector("[data-nothing]").hidden = any;
+  }
+});
+
+// What belongs together lights up together: the band, the bar, the name and the amount.
+function lightUp(part) {
+  for (const other of document.querySelectorAll(".flow [data-part]")) {
+    other.classList.toggle("on", Boolean(part) && `${other.dataset.part}.`.startsWith(`${part}.`));
+  }
+}
+
+// An expense dragged onto another section, or onto one of its lines, moves there.
+let drag = null;
+
+document.addEventListener("pointerdown", (event) => {
+  const line = event.target.closest(".flow [data-part*='.'][data-edit*='/cash-flow/']");
+  drag = line && event.button === 0 && event.pointerType !== "touch"
+    ? { line: line.dataset, x: event.clientX, y: event.clientY } : null;
+});
+
+document.addEventListener("pointermove", (event) => {
+  if (!drag || drag.done) return;
+  if (!drag.name) {
+    if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+    drag.name = document.createElement("div");
+    drag.name.className = "dragged";
+    drag.name.textContent = `${drag.line.emoji} ${drag.line.label}`.trim();
+    document.body.append(drag.name);
+    document.documentElement.classList.add("dragging");
+  }
+  drag.name.style.left = `${event.clientX}px`;
+  drag.name.style.top = `${event.clientY}px`;
+  const over = event.target.closest?.(".flow [data-part^=s][data-section]")?.dataset;
+  drag.to = over?.section && over.section !== drag.line.section ? over.section : "";
+  lightUp(drag.to ? over.part.split(".")[0] : drag.line.part);
+});
+
+function endDrag() {
+  if (!drag?.name || drag.done) return;
+  drag.done = true; // kept until the next press: the click that follows must not open the form
+  drag.name.remove();
+  document.documentElement.classList.remove("dragging");
+  lightUp("");
+}
+
+document.addEventListener("pointerup", async () => {
+  if (!drag?.name || drag.done) return;
+  const { line, to } = drag;
+  endDrag();
+  if (!to) return;
+  const { edit, label, amount, color, emoji } = line;
+  const error = await saveLine(edit, { section: to, label, amount, color, emoji });
+  if (error) alert(error);
+});
+document.addEventListener("pointercancel", endDrag);
+
+for (const kind of ["pointerover", "focusin"]) {
+  document.addEventListener(kind, (event) => {
+    if (!drag?.name || drag.done) lightUp(event.target.closest?.(".flow [data-part]")?.dataset.part);
+  });
+}
+
 document.addEventListener("click", (event) => {
   const item = event.target.closest("#cash-flow [data-edit]");
-  if (item) editLine(item);
+  if (item && !drag?.done) editLine(item);
   const box = event.target.closest(".flow-edit");
   if (box && (event.target === box || event.target.closest("[data-close]"))) box.close();
 });
 
 document.addEventListener("keydown", (event) => {
+  drag = null;
+  if (event.key === "Enter" && event.target.matches(".menu input")) event.preventDefault(); // it would save the form
   const item = event.target.closest("#cash-flow [role=button]");
   if (!item || (event.key !== "Enter" && event.key !== " ")) return;
   event.preventDefault();

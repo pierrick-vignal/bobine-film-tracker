@@ -33,6 +33,11 @@ def saved() -> dict:
     return config.read_settings().get("powens") or {}
 
 
+def available() -> bool:
+    """Online, the values are typed by hand, unless the access came with the data of the account."""
+    return not config.online() or bool(saved())
+
+
 def request(method: str, path: str, access: dict, **options) -> dict:
     headers = {"Authorization": f"Bearer {access['token']}"} if "token" in access else {}
     try:

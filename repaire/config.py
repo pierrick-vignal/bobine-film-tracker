@@ -15,6 +15,7 @@ FILMS_PATH = "/bobine"
 MONEY_PATH = "/coffre"
 
 GUEST = "guest"  # folder shared by the visitors without an account
+OWNER = "1"  # the folder of the first account
 
 HOST = "127.0.0.1"
 PORT = 8484
@@ -42,6 +43,12 @@ def guest() -> bool:
     """Online, a visitor without an account: they look around and save nothing."""
     folder = account_dir.get()
     return folder is not None and folder.name == GUEST
+
+
+def owner() -> bool:
+    """The person who runs the app. Online, theirs is the first account created."""
+    folder = account_dir.get()
+    return folder is None or folder.name == OWNER
 
 
 def root_dir() -> Path:

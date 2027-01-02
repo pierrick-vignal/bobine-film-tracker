@@ -55,7 +55,9 @@ CREATE TABLE IF NOT EXISTS month_lines (
     id INTEGER PRIMARY KEY,
     section TEXT NOT NULL,
     label TEXT NOT NULL,
-    amount REAL NOT NULL
+    amount REAL NOT NULL,
+    color TEXT NOT NULL DEFAULT '',  -- such as #338ced, empty for the one of its section
+    emoji TEXT NOT NULL DEFAULT ''
 );
 
 -- Things to do, with the day to check them. The next step of an account is stored with it, and

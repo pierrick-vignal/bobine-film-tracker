@@ -1,0 +1,6 @@
+<form method="post" action="/logout" class="field" data-full>
+  <input type="hidden" name="to" value="{{ request.url.path }}">
+  <h2>Account</h2>
+  <p>Signed in as {{ request.state.account.name }}.</p>
+  <div><button>Sign out</button></div>
+</form>

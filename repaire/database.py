@@ -47,6 +47,10 @@ def initialise() -> None:
                     f"ALTER TABLE accounts ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
         if "referral_rank" not in columns:
             connection.execute("ALTER TABLE accounts ADD COLUMN referral_rank INTEGER")
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(month_lines)")}
+        for name in {"color", "emoji"} - columns:
+            connection.execute(
+                f"ALTER TABLE month_lines ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
 
 
 def copy_to(target: Path) -> None:

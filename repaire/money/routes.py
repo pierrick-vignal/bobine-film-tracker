@@ -1,26 +1,33 @@
 """Pages and actions of the savings and investments tracker."""
 
+import re
 import secrets
 import sqlite3
+from base64 import b64encode
+from contextlib import closing
 from datetime import date
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.datastructures import FormData
 
-from .. import config
-from ..database import Database
-from ..web import templates
-from . import banks, portfolio, powens
+from .. import accounts, config
+from ..database import Database, connect
+from ..web import logo_file, templates
+from . import banks, emojis, portfolio, powens
 from .charts import flow, line_chart, tree_map
 
 router = APIRouter(prefix=config.MONEY_PATH)
 
+SAME_NAME = ("Another account already has this name. Go back to add a detail, such as "
+             "“Northbank savings”.")
+
 
 def page(request: Request, name: str, section: str = "", **context):
     return templates.TemplateResponse(request, f"money/{name}.html", context | {
-        "section": section, "categories": portfolio.CATEGORIES, "statuses": portfolio.STATUSES,
+        "section": section, "categories": portfolio.categories(), "statuses": portfolio.STATUSES,
         "availability": portfolio.AVAILABLE,
         "today": date.today().isoformat(),
     })
@@ -67,9 +74,9 @@ def any_day(text: str) -> str | None:
 
 
 def monthly_amount(text: str) -> float | None:
-    amount = number(text, "Paid in each month")
+    amount = number(text, "Added each month")
     if amount is not None and amount < 0:
-        raise HTTPException(400, "The amount paid in each month cannot be negative.")
+        raise HTTPException(400, "The amount added each month cannot be negative.")
     return amount
 
 
@@ -81,11 +88,13 @@ def check_link(text: str) -> None:
 async def account_form(request: Request) -> dict:
     """Check the form that creates or edits an account."""
     form = await request.form()
-    text = {name: str(form.get(name, "")).strip() for name in (
+    owner = config.owner()
+    text = {name: str(form.get(name, "" if owner or name != "status" else "core")).strip()
+            for name in (
         "name", "category", "status", "link", "target", "next_step", "next_date", "notes")}
     if not text["name"]:
         raise HTTPException(400, "An account needs a name.")
-    if text["category"] not in portfolio.CATEGORIES or text["status"] not in portfolio.STATUSES:
+    if text["category"] not in portfolio.categories() or text["status"] not in portfolio.STATUSES:
         raise HTTPException(400, "Choose a category and a status from the lists.")
     check_link(text["link"])
     rate = number(str(form.get("rate", "")), "Yearly rate")
@@ -93,7 +102,6 @@ async def account_form(request: Request) -> dict:
         raise HTTPException(400, "The yearly rate must be a percentage, such as 11.5.")
     return text | {
         "next_date": any_day(text["next_date"]), "rate": rate,
-        "automatic": "automatic" in form,
         "monthly": monthly_amount(str(form.get("monthly", ""))),
         "minimum": number(str(form.get("minimum", "")), "Smallest investment"),
     }
@@ -119,7 +127,7 @@ def home(request: Request, database: Database):
     return page(request, "home", "home", totals=portfolio.totals(found), points=points,
                 yearly=portfolio.yearly_return(database), chart=line_chart(points),
                 examples=portfolio.has_examples(database), month=month, flow=flow(month),
-                income=portfolio.INCOME,
+                income=portfolio.INCOME, colors=portfolio.COLORS, themes=emojis.themes(),
                 sections=list(dict.fromkeys(
                     [portfolio.INCOME, *(line["section"] for line in lines)])),
                 maps=[way | {"groups": tree_map(way["groups"])}
@@ -131,18 +139,24 @@ def show_logo(name: str):
     folder = config.data_dir() / "logos"
     if name not in {path.name for path in folder.glob("*.png")}:
         raise HTTPException(404, "This logo does not exist.")
-    return FileResponse(folder / name, headers={"Cache-Control": "max-age=86400"})
+    return FileResponse(folder / name, headers={"Cache-Control": "private, max-age=86400"})
 
 
 def flow_line(section: Annotated[str, Form()] = "", label: Annotated[str, Form()] = "",
-              amount: Annotated[str, Form()] = "") -> tuple[str, str, float]:
-    section, label = section.strip(), label.strip()
+              amount: Annotated[str, Form()] = "", color: Annotated[str, Form()] = "",
+              emoji: Annotated[str, Form()] = "") -> tuple[str, str, float, str, str]:
+    section, label, emoji = section.strip(), label.strip(), emoji.strip()
     value = number(amount, label or "Amount")
     if not section or not label or not value or value < 0:
         raise HTTPException(400, "A line needs a section, a name and a positive amount.")
+    if color and not re.fullmatch("#[0-9a-f]{6}", color):
+        raise HTTPException(400, "This color is not valid. Type it like #338ced.")
+    # Some emojis are made of many characters, but none has a letter.
+    if len(emoji) > 16 or any(character.isalpha() for character in emoji):
+        raise HTTPException(400, "Type a single emoji, or leave it empty.")
     if section.lower() == portfolio.INCOME.lower():
         section = portfolio.INCOME
-    return section, label, value
+    return section, label, value, color, emoji
 
 
 FlowLine = Annotated[tuple, Depends(flow_line)]
@@ -150,14 +164,19 @@ FlowLine = Annotated[tuple, Depends(flow_line)]
 
 @router.post("/cash-flow")
 def add_line(database: Database, line: FlowLine):
-    database.execute("INSERT INTO month_lines (section, label, amount) VALUES (?, ?, ?)", line)
+    database.execute("""INSERT INTO month_lines (section, label, amount, color, emoji)
+                        VALUES (?, ?, ?, ?, ?)""", line)
     return back_to("#cash-flow")
 
 
 @router.post("/cash-flow/{line_id}")
 def edit_line(database: Database, line_id: int, line: FlowLine):
-    database.execute("UPDATE month_lines SET section = ?, label = ?, amount = ? WHERE id = ?",
-                     (*line, line_id))
+    # A line that changes section goes last, so that the sections keep their order and colors.
+    database.execute(
+        """UPDATE month_lines SET id = CASE section WHEN ?1 THEN id
+               ELSE (SELECT max(id) + 1 FROM month_lines) END,
+               section = ?1, label = ?2, amount = ?3, color = ?4, emoji = ?5 WHERE id = ?6""",
+        (*line, line_id))
     return back_to("#cash-flow")
 
 
@@ -275,17 +294,23 @@ def show_accounts(request: Request, database: Database):
 
 @router.get("/accounts/new")
 def new_account(request: Request):
-    return page(request, "new", "accounts", account={"category": "p2p", "status": "testing"})
+    return page(request, "new", "accounts", account=(
+        {"category": "p2p", "status": "testing"} if config.owner() else {"category": "stocks"}))
 
 
 @router.post("/accounts")
-def add_account(database: Database, values: AccountForm):
+def add_account(database: Database, values: AccountForm, form: ValuesForm):
+    value = number(str(form.get("value", "")), "Value")
     names = ", ".join(values)
     marks = ", ".join(f":{name}" for name in values)
     try:
         added = database.execute(f"INSERT INTO accounts ({names}) VALUES ({marks})", values)
     except sqlite3.IntegrityError:
-        raise HTTPException(400, "Another account already has this name.") from None
+        raise HTTPException(400, SAME_NAME) from None
+    if value is not None:
+        portfolio.save_entry(database, added.lastrowid, date.today(), value, None)
+        if not config.owner():  # show the drawing at once, with the button for the next account
+            return back_to("")
     return back_to(f"/accounts/{added.lastrowid}")
 
 
@@ -309,7 +334,7 @@ def edit_account(database: Database, account: ExistingAccount, values: AccountFo
         database.execute(f"UPDATE accounts SET {changes} WHERE id = :id",
                          values | {"id": account["id"]})
     except sqlite3.IntegrityError:
-        raise HTTPException(400, "Another account already has this name.") from None
+        raise HTTPException(400, SAME_NAME) from None
     if not values["next_step"]:
         database.execute("DELETE FROM details WHERE account_id = ?", (account["id"],))
     return back_to(f"/accounts/{account['id']}")
@@ -330,15 +355,57 @@ def delete_entry(database: Database, account: ExistingAccount, day: Annotated[st
 REFERRAL = ("referral", "referral_mine", "referral_friend", "referral_terms", "referral_page")
 
 
+# The recommended setup: an emoji, a title, why, and the categories of the platforms that it takes.
+SETUP = (
+    ("📈", "PEA and CTO",
+     "Two accounts for stocks and ETFs: the PEA for its lower tax after five years, the CTO for "
+     "everything that a PEA cannot hold.", ("stocks",)),
+    ("🏦", "A classic bank",
+     "Optional: the account and the card that come with your broker can be enough.",
+     ("cash", "savings")),
+    ("🤝", "Peer-to-peer lending",
+     "Loans that can pay more than savings, with a real risk of loss. Several platforms, so "
+     "that no single one weighs too much.", ("p2p",)),
+    ("✨", "Others", "", ("retirement", "property")),
+)
+
+
+def referrals(database: sqlite3.Connection) -> list[dict]:
+    return sorted(
+        (account for account in portfolio.accounts(database)
+         if any(account[name] for name in (*REFERRAL, "referral_rank"))),
+        key=lambda account: (account["referral_rank"] is None, account["referral_rank"] or 0,
+                             account["name"].lower()))
+
+
+def shared_referrals() -> list[dict]:
+    """The referrals of the owner for the others: nothing about their money or their notes."""
+    with accounts.using(config.OWNER), closing(connect()) as connection:
+        found = []
+        for account in referrals(connection):
+            picture = logo_file(account["name"])
+            site = urlsplit(account["link"])
+            found.append({name: account[name] for name in (
+                "name", "category", "referral", "referral_friend")} | {
+                # To join without a link of mine: only the home page, the link can be a private one.
+                "site": f"https://{site.hostname}" if site.hostname else "",
+                "picture": picture and "data:image/png;base64,"
+                                       + b64encode(picture.read_bytes()).decode()})
+        return found
+
+
 @router.get("/referrals")
 def show_referrals(request: Request, database: Database):
-    """What each platform gives when a friend joins, to both of us, and the link to send."""
-    found = sorted(portfolio.accounts(database), key=lambda account: account["name"].lower())
-    known = sorted(
-        (account for account in found if any(account[name] for name in REFERRAL)),
-        key=lambda account: (account["referral_rank"] is None, account["referral_rank"] or 0))
-    return page(request, "referrals", "referrals", found=known,
-                others=[account for account in found if account not in known])
+    """The recommended setup, with what each platform gives and the link to join it."""
+    found = referrals(database) if config.owner() else shared_referrals()
+    setup = [(emoji, title, text, [one for one in found if one["category"] in kinds])
+             for emoji, title, text, kinds in SETUP]
+    # The bank is part of the setup even without a referral for it.
+    setup = [step for step in setup if step[3] or step[1] == "A classic bank"]
+    known = {account["id"] for account in found} if config.owner() else ()
+    return page(request, "referrals", "referrals", found=found, setup=setup, others=sorted(
+        (account for account in portfolio.accounts(database) if account["id"] not in known),
+        key=lambda account: account["name"].lower()) if config.owner() else [])
 
 
 @router.get("/referrals/{account_id}")
@@ -364,8 +431,12 @@ def edit_referral(database: Database, account: ExistingAccount, form: ValuesForm
 def show_update(request: Request, database: Database):
     found = [account for account in portfolio.accounts(database)
              if account["status"] != "idea" or account["value"] is not None]
-    return page(request, "update", "update", linked=banks.links(database), groups=[
-        (title, detail, [account for account in found if account["category"] in categories])
+    linked = powens.saved() and banks.links(database)
+    if not config.owner():
+        return page(request, "update", "update", linked=linked, groups=[("", "", found)])
+    return page(request, "update", "update", linked=linked, groups=[
+        (title, detail if powens.available() else "Typed by hand.",
+         [account for account in found if account["category"] in categories])
         for title, detail, categories in portfolio.SOURCES])
 
 
@@ -377,6 +448,8 @@ def save_values(database: Database, found: list[dict], form: FormData) -> None:
             number(str(form.get(f"{name}_{account['id']}", "")), account["name"])
             for name in ("value", "added"))
         if value is not None:
+            if added is None and account["updated_on"]:  # what was added on its own is no gain
+                added = portfolio.estimate(account, day)[1] or None
             portfolio.save_entry(database, account["id"], day, value, added)
         elif added is not None:
             raise HTTPException(
@@ -396,6 +469,12 @@ def add_entry(database: Database, account: ExistingAccount, form: ValuesForm):
     return back_to(f"/accounts/{account['id']}")
 
 
+def banks_available() -> None:
+    if not powens.available():
+        raise HTTPException(404, "The banks cannot be connected here.")
+
+
+BANKS = [Depends(banks_available)]
 SETTINGS_MESSAGES = {
     "keys": "Keys accepted. You can now connect a bank.",
     "bank": "Bank connected. Its accounts appear below.",
@@ -420,6 +499,7 @@ def settings_page(request: Request, message: str = "", error: str = "", **contex
         except powens.PowensError as problem:
             error = error or str(problem)
     return page(request, "settings", "settings", message=message, error=error, saved=saved,
+                bank_access=powens.available(),
                 banks=connected, callback=str(request.url_for("powens_callback")), **context)
 
 
@@ -430,7 +510,7 @@ def settings(request: Request, database: Database, message: str = ""):
         found=sorted(portfolio.accounts(database), key=lambda account: account["name"].lower()))
 
 
-@router.post("/settings/links")
+@router.post("/settings/links", dependencies=BANKS)
 def save_links(request: Request, database: Database, form: ValuesForm):
     """Choose which account receives the balance of each bank account, then copy the balances."""
     known = {str(account["id"]): account["id"] for account in portfolio.accounts(database)}
@@ -453,7 +533,7 @@ def save_links(request: Request, database: Database, form: ValuesForm):
     return back_to("/settings?message=linked")
 
 
-@router.post("/settings/powens/read")
+@router.post("/settings/powens/read", dependencies=BANKS)
 def read_banks(database: Database):
     """Read the banks again now, then copy the balances."""
     try:
@@ -468,7 +548,7 @@ def read_banks(database: Database):
     return back_to(f"/settings?message={message}")
 
 
-@router.post("/settings/powens")
+@router.post("/settings/powens", dependencies=BANKS)
 def save_powens_keys(request: Request, domain: Annotated[str, Form()] = "",
                      client_id: Annotated[str, Form()] = "",
                      client_secret: Annotated[str, Form()] = ""):
@@ -479,7 +559,7 @@ def save_powens_keys(request: Request, domain: Annotated[str, Form()] = "",
     return back_to("/settings?message=keys")
 
 
-@router.post("/settings/powens/connect")
+@router.post("/settings/powens/connect", dependencies=BANKS)
 def connect_bank(request: Request, connection: Annotated[int | None, Form()] = None,
                  savings: Annotated[bool, Form()] = False):
     if not powens.saved():
@@ -508,7 +588,7 @@ def powens_callback(request: Request, state: str = "", error: str = ""):
     return answer
 
 
-@router.post("/settings/powens/forget")
+@router.post("/settings/powens/forget", dependencies=BANKS)
 def forget_powens(request: Request, database: Database):
     try:
         powens.forget()

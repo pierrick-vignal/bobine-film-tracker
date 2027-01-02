@@ -1,18 +1,18 @@
 {% extends "money/layout.html" %}
 {% block title %}Update – {{ money_name }}{% endblock %}
 {% block main %}
-<h1>Update the values</h1>
+<h1>Update the value of your accounts easily</h1>
 {% if groups|selectattr(2)|list %}
-<p class="intro">Type only what changed. “Added” is the money you put in since the last value, with a minus for a withdrawal, so that it never counts as a gain.</p>
+{% if owner() %}<p class="intro">“Added” is the money you put in since the last value, with a minus for a withdrawal, so that it never counts as a gain. Left empty, it is what the account adds automatically.</p>{% endif %}
 {% if linked %}<form method="post" action="{{ money_path }}/settings/powens/read" data-full><button class="quiet">Read the banks again</button></form>{% endif %}
 <form method="post" action="{{ money_path }}/update" class="update" data-full>
   {% for title, detail, members in groups if members %}
   <section>
-    <h2>{{ title }}</h2><p class="soft">{{ detail }}</p>
+    {% if title %}<h2>{{ title }}</h2><p class="soft">{{ detail }}</p>{% endif %}
     <ul class="cards">{% for account in members %}<li class="{{ account.category }}">
-      <p class="card-head">{{ parts.logo(account) }}<span><strong>{{ account.name }}</strong><small>{% if account.updated_on %}{{ account.value|euros }} on {{ account.updated_on|short_date }}{% else %}No value yet{% endif %}</small></span></p>
+      <p class="card-head">{{ parts.logo(account) }}<span><strong>{{ account.name }}</strong><small>{% if account.updated_on %}{% if account.estimated %}{{ account.value|euros }} estimated, {% endif %}{{ account.known|euros }} on {{ account.updated_on|short_date }}{% else %}No value yet{% endif %}</small></span></p>
       <label>New value<input name="value_{{ account.id }}" inputmode="decimal" aria-label="New value of {{ account.name }}" placeholder="{{ account.value|euros if account.value is not none else "€" }}"></label>
-      <label>Added<input name="added_{{ account.id }}" inputmode="decimal" aria-label="Added to or taken out of {{ account.name }}" placeholder="0"></label>
+      {% if owner() %}<label>Added<input name="added_{{ account.id }}" inputmode="decimal" aria-label="Added to or taken out of {{ account.name }}" placeholder="{{ parts.plain(account.planned or 0) }}"></label>{% endif %}
     </li>{% endfor %}</ul>
   </section>
   {% endfor %}

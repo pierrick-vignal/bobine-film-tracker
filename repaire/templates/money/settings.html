@@ -5,7 +5,7 @@
 {% if message %}<p class="success" role="status">{{ message }}</p>{% endif %}
 {% if error %}<p class="problem" role="alert">{{ error }}</p>{% endif %}
 
-<section class="field" aria-labelledby="powens">
+{% if bank_access %}<section class="field" aria-labelledby="powens">
   <h2 id="powens">Bank connections</h2>
   <p>Powens signs in to the banks and reads the balances. Its sandbox is free, for up to 50 connections.</p>
   {% if saved %}
@@ -40,8 +40,9 @@
       <div><label for="client_secret">Client secret</label><input id="client_secret" name="client_secret" type="password" autocomplete="off" required></div>
       <button>Check and save</button>
     </form>
-    <p class="soft">The secret is used once and never saved. The access it gives stays in data/settings.json on this computer.</p>
+    <p class="soft">The secret is used once and never saved. The access it gives stays {{ "on the server, in the folder of your account" if online() else "in data/settings.json on this computer" }}.</p>
   </details>
   {% if saved %}<form method="post" action="{{ money_path }}/settings/powens/forget" data-confirm="Delete every bank connection at Powens and the access kept here? Your accounts in {{ money_name }} stay." data-full><button class="quiet">Delete the connections</button></form>{% endif %}
-</section>
+</section>{% endif %}
+{% if online() %}{% include "sign_out.html" %}{% endif %}
 {% endblock %}

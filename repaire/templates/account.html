@@ -1,21 +1,22 @@
 {% extends "base.html" %}
-{% block title %}{{ "Create my account" if invite else "Sign in" }} – {{ films_name }}{% endblock %}
-{% block icon %}films{% endblock %}
-{% block theme %}films{% endblock %}
+{% block title %}{{ "Create my account" if invite else "Sign in" }} – {{ money_name if to == money_path else films_name }}{% endblock %}
+{% block icon %}{{ "money" if to == money_path else "films" }}{% endblock %}
+{% block theme %}{{ "money" if to == money_path else "films" }}{% endblock %}
 {% block body %}
 <main class="message">
-  <h1>{{ films_name }}</h1>
+  <h1>{{ money_name if to == money_path else films_name }}</h1>
   {% if error %}<p class="problem" role="alert">{{ error }}</p>{% endif %}
   <form method="post" action="{{ "/join" if invite else "/login" }}" class="field sign-in" data-full>
-    {% if invite %}<input type="hidden" name="invite" value="{{ invite }}">{% endif %}
+    {% if invite %}<input type="hidden" name="invite" value="{{ invite }}">{% endif %}<input type="hidden" name="to" value="{{ to }}">
     <label for="name">Name</label>
     <input id="name" name="name" value="{{ name }}" maxlength="30" autocomplete="username" autocapitalize="none" required autofocus>
     <label for="password">Password{% if invite %} (8 characters or more){% endif %}</label>
     <input id="password" name="password" type="password"{% if invite %} minlength="8"{% endif %} autocomplete="{{ "new-password" if invite else "current-password" }}" required>
     <button>{{ "Create my account" if invite else "Sign in" }}</button>
   </form>
-  {% if invite %}<p class="soft">Already have an account? <a href="/login">Sign in</a></p>
+  {% if to == money_path %}<p class="soft">The same account opens {{ films_name }} and {{ money_name }}.</p>{% endif %}
+  {% if invite %}<p class="soft">Already have an account? <a href="/login?to={{ to }}">Sign in</a></p>
   {% else %}<p class="soft">New accounts need an invitation link. If you forgot your password, ask the person who invited you.</p>{% endif %}
-  <p class="soft"><a href="{{ films_path }}">Look around without an account</a></p>
+  <p class="soft"><a href="{{ to }}">Look around without an account</a></p>
 </main>
 {% endblock %}

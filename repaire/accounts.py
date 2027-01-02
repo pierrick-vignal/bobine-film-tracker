@@ -120,21 +120,28 @@ def signed_in(token: str | None) -> sqlite3.Row | None:
             (fingerprint(token), time.time())).fetchone()
 
 
-def open_session(account_id: int) -> RedirectResponse:
+def open_session(account_id: int, to: str = config.FILMS_PATH) -> RedirectResponse:
     token = secrets.token_urlsafe(32)
     with connect() as connection:
         connection.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
         connection.execute("INSERT INTO sessions VALUES (?, ?, ?)",
                            (fingerprint(token), account_id, time.time() + SESSION_SECONDS))
-    response = RedirectResponse(config.FILMS_PATH, status_code=303)
+    response = RedirectResponse(to, status_code=303)
     response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, secure=True, httponly=True,
                         samesite="lax")
     return response
 
 
 def form(request: Request, error: str = "", status: int = 200, **context):
-    return templates.TemplateResponse(request, "account.html", status_code=status,
-                                      context={"error": error, "name": "", "invite": ""} | context)
+    return templates.TemplateResponse(
+        request, "account.html", status_code=status, context={
+            "error": error, "name": "", "invite": "", "to": config.FILMS_PATH} | context)
+
+
+def app_path(to: str) -> str:
+    """The app to open once signed in. Any other address is ignored: it could be another website."""
+    money = to == config.MONEY_PATH or to.startswith(f"{config.MONEY_PATH}/")
+    return config.MONEY_PATH if money else config.FILMS_PATH
 
 
 def is_invited(invite: str) -> bool:
@@ -143,33 +150,33 @@ def is_invited(invite: str) -> bool:
 
 
 @router.get("/login")
-def show_login(request: Request):
-    return form(request)
+def show_login(request: Request, to: str = ""):
+    return form(request, to=app_path(to))
 
 
 @router.post("/login")
 def login(request: Request, name: Annotated[str, Form()] = "",
-          password: Annotated[str, Form()] = ""):
-    name = name.strip()
+          password: Annotated[str, Form()] = "", to: Annotated[str, Form()] = ""):
+    name, to = name.strip(), app_path(to)
     try:
         account_id = check(name, password)
     except HTTPException as problem:
-        return form(request, problem.detail, problem.status_code, name=name)
+        return form(request, problem.detail, problem.status_code, name=name, to=to)
     if account_id is None:
-        return form(request, "Wrong name or password.", 401, name=name)
-    return open_session(account_id)
+        return form(request, "Wrong name or password.", 401, name=name, to=to)
+    return open_session(account_id, to)
 
 
 @router.get("/join")
-def show_join(request: Request, invite: str = ""):
+def show_join(request: Request, invite: str = "", to: str = ""):
     if not is_invited(invite):
         raise HTTPException(403, "This invitation link is not valid. Ask for a new one.")
-    return form(request, invite=invite)
+    return form(request, invite=invite, to=app_path(to))
 
 
 @router.post("/join")
 def join(request: Request, invite: Annotated[str, Form()] = "", name: Annotated[str, Form()] = "",
-         password: Annotated[str, Form()] = ""):
+         password: Annotated[str, Form()] = "", to: Annotated[str, Form()] = ""):
     if not is_invited(invite):
         raise HTTPException(403, "This invitation link is not valid. Ask for a new one.")
     name, error = name.strip(), ""
@@ -179,19 +186,20 @@ def join(request: Request, invite: Annotated[str, Form()] = "", name: Annotated[
         error = f"Choose a password of at least {SHORTEST_PASSWORD} characters."
     if not error:
         try:
-            return open_session(create(name, password))
+            return open_session(create(name, password), app_path(to))
         except sqlite3.IntegrityError:
             error = "This name is taken. Choose another one."
-    return form(request, error, 400, name=name, invite=invite)
+    return form(request, error, 400, name=name, invite=invite, to=app_path(to))
 
 
 @router.post("/logout")
-def logout(request: Request):
+def logout(request: Request, to: Annotated[str, Form()] = ""):
     with connect() as connection:
         connection.execute("DELETE FROM sessions WHERE token = ?",
                            (fingerprint(request.cookies.get(COOKIE, "")),))
-    response = RedirectResponse("/login", status_code=303)
+    response = RedirectResponse(f"/login?to={app_path(to)}", status_code=303)
     response.delete_cookie(COOKIE)
+    response.headers["Clear-Site-Data"] = '"cache"'  # the Back button must not show the amounts
     return response
 
 

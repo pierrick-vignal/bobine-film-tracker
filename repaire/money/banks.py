@@ -10,6 +10,7 @@ import threading
 from contextlib import closing
 from datetime import date
 
+from .. import accounts, config
 from .. import database as db
 from . import portfolio, powens, prices
 
@@ -129,8 +130,9 @@ def refresh() -> bool:
         with closing(db.connect()) as database:
             if not links(database):
                 return True
-            with database:
-                copy(database, powens.connections())
+            if powens.saved():  # without it, the shares still follow their price
+                with database:
+                    copy(database, powens.connections())
             with database:
                 follow_prices(database)
         return True
@@ -141,8 +143,19 @@ def refresh() -> bool:
         return False
 
 
+def refresh_everyone() -> bool:
+    """Online, each person has their own banks. False to try again."""
+    if not config.online():
+        return refresh()
+    done = []
+    for account_id in accounts.everyone():
+        with accounts.using(account_id):
+            done.append(refresh())
+    return all(done)
+
+
 def keep_fresh() -> None:
-    while not stopping.wait(EVERY if refresh() else RETRY):
+    while not stopping.wait(EVERY if refresh_everyone() else RETRY):
         pass
 
 

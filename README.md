@@ -125,9 +125,11 @@ It is a first version:
   the money invested
 - A map of the accounts, sized by amount and grouped by type, availability, yield or plan
 - Cash flow of a typical month: what comes in, what is spent, what is invested and what is left.
+  Each line can have an emoji and a color, and an expense can be dragged to another section.
   Each amount is changed by clicking it on the drawing
 - A to-do list, with the next step of each account, and where each one stands
-- The referral link of each platform, ready to copy, with what it brings to each side
+- The referral link of each platform, arranged as a recommended setup, with what it brings to each side
+- Between two updates, a value typed by hand grows with the expected rate and the amount added each month
 - One form to update every account at once. Deposits are typed apart, so they never count as gains
 
 The settings connect banks through [Powens](https://www.powens.com). Each bank account can fill an
@@ -138,8 +140,9 @@ saved, and the access token stays in `data/settings.json`.
 
 ## Online mode
 
-Bobine can be shared with a few people. Visitors without an account can browse the catalogue, and
-save nothing. Each account has its own SQLite file, so the pages and the
+Both apps can be shared with a few people, with one account for the two. Visitors without an account can
+browse the catalogue of Bobine and an invented example of Coffre, and save nothing. Each account has its own
+folder, with its SQLite file and its access to the banks, so the pages and the
 queries are the same as on one computer. Setting `REPAIRE_HOST` turns this mode on:
 
 | Variable | Meaning |
@@ -156,10 +159,14 @@ IP=0.0.0.0 PORT=8000 sh scripts/serve.sh   # reads these variables from .env
 It must run behind a proxy that provides HTTPS: the session cookie is refused otherwise. A device stays
 signed in for a year. Passwords are hashed with scrypt, and ten wrong ones block an account for
 15 minutes. No email is asked, so a forgotten password is replaced on the server, with
-`python -m repaire.accounts <name>`. Coffre, the TMDB key and the backup folder are closed in this
-mode, and backups are left to the host.
+`python -m repaire.accounts <name>`. The TMDB key and the backup folder are closed in this mode, and
+backups are left to the host.
 
-To bring a local library online, `scripts/films_only.py` copies it without anything from Coffre.
+To bring a local library online, `scripts/films_only.py` copies it without anything from Coffre, and
+`scripts/copy_coffre.py` copies Coffre alone into an existing account. Online, the values of Coffre are typed by
+hand: the settings do not offer to connect a bank. The first account is the one of the person
+who runs the server: it keeps the whole of Coffre. The others get a short version, with three kinds of accounts
+and without the to-do list, the plan and the gains. They see the referral links of the first account, not its notes.
 
 ## Tests
 
@@ -176,7 +183,7 @@ Linux and Windows. The browser script has no automated test.
 - A series that has been started counts as seen: there is no per-episode tracking.
 - All the lists of a Trakt export are merged into a single watchlist.
 - The TMDB key, the library and the account values are stored unencrypted in `data/`, which is not versioned.
-- Coffre has no online mode yet.
+- Online, accounts are separate but not encrypted: whoever runs the server can read its files.
 
 ## Layout
 

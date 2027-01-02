@@ -13,11 +13,11 @@
     <p>Films, series and anime</p>
     <p class="door-foot">{% if guest() %}Open to everyone, no account needed{% else %}{{ totals.movies|number }} films and {{ totals.shows|number }} series watched{% endif %}</p>
   </a>
-  {% if online() %}<div class="door door-money">{% else %}<a class="door door-money" href="{{ money_path }}">{% endif %}
+  <a class="door door-money" href="{{ money_path }}">
     <img src="/static/money.svg" alt="">
     <h2>{{ money_name }}</h2>
     <p>Savings and investments</p>
-    <p class="door-foot">{% if online() %}Not available online yet{% elif money.tracked %}{{ money.value|euros }} in {{ money.accounts }} account{{ "s" if money.accounts != 1 }}{% else %}No account yet{% endif %}</p>
-  {% if online() %}</div>{% else %}</a>{% endif %}
+    <p class="door-foot">{% if guest() %}Look at an example, no account needed{% elif money.tracked %}{{ money.value|euros }} in {{ money.accounts }} account{{ "s" if money.accounts != 1 }}{% else %}No account yet{% endif %}</p>
+  </a>
 </main>
 {% endblock %}

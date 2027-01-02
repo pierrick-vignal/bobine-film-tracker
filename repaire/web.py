@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from datetime import date, datetime
+from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
 
@@ -52,28 +53,33 @@ def image(path: str | None, size: str = "w342") -> str:
     return f"https://image.tmdb.org/t/p/{size}{path}" if path else ""
 
 
-def logo(name: str) -> str | None:
-    """Address of the logo of a platform, when data/logos holds one named after it.
+def logo_file(name: str) -> Path | None:
+    """The logo of a platform, when data/logos holds one named after it.
 
     "Northbank · Savings" uses northbank.png. Logos belong to their owners, so none is published.
-    The time of the file is part of the address: a new picture shows up at once.
     """
     plain = unicodedata.normalize("NFKD", name.split(" · ")[0]).encode("ascii", "ignore").decode()
     slug = re.sub("[^a-z0-9]+", "-", plain.lower()).strip("-")
     path = config.data_dir() / "logos" / f"{slug}.png"
-    if not slug or not path.is_file():
-        return None
-    return f"{config.MONEY_PATH}/logos/{path.name}?v={path.stat().st_mtime_ns}"
+    return path if slug and path.is_file() else None
+
+
+def logo(name: str) -> str | None:
+    """Its address. The time of the file is part of it: a new picture shows up at once."""
+    path = logo_file(name)
+    return path and f"{config.MONEY_PATH}/logos/{path.name}?v={path.stat().st_mtime_ns}"
 
 
 templates = Jinja2Templates(directory=config.PACKAGE_DIR / "templates")
 templates.env.filters.update(
     short_date=short_date, to_day=to_day, countdown=countdown, duration=duration, image=image,
-    euros=euros, logo=logo,
+    euros=euros, logo=logo, platform=lambda name: name.split(" · ")[0],
     number=lambda value: f"{value or 0:,}", score=lambda value: f"{value:.1f}",
 )
 templates.env.globals.update(
     hub_name=config.HUB_NAME, films_name=config.FILMS_NAME, films_path=config.FILMS_PATH,
     money_name=config.MONEY_NAME, money_path=config.MONEY_PATH, online=config.online,
-    guest=config.guest,
+    guest=config.guest, owner=config.owner,
+    # Part of the address of the style and of the script: a browser never keeps the former ones.
+    version=max(path.stat().st_mtime_ns for path in (config.PACKAGE_DIR / "static").glob("*.*")),
 )

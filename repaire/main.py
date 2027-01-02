@@ -1,6 +1,7 @@
 """The hub: home page, shared middleware and one router per app."""
 
 import os
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -15,7 +16,7 @@ from . import database as db
 from .database import Database
 from .films import enrichment, library, tmdb
 from .films.routes import router as films_router
-from .money import banks, portfolio
+from .money import banks, example, portfolio
 from .money.routes import router as money_router
 from .web import templates
 
@@ -28,11 +29,12 @@ async def lifespan(_: FastAPI):
             with accounts.using(account_id):
                 db.initialise()
                 enrichment.start()
+        example.show_to_guests()
     else:
         db.initialise()
         db.backup()
         enrichment.start()
-        banks.start()
+    banks.start()
     tmdb.warm_up()
     yield
     enrichment.stopping.set()
@@ -46,17 +48,21 @@ app.include_router(films_router)
 app.include_router(money_router)
 
 
-# Coffre waits for its own version with accounts. The others act on the computer of the server.
-LOCAL_ONLY = (config.MONEY_PATH, "/stop", config.FILMS_PATH + "/settings/key",
-              config.FILMS_PATH + "/settings/backup")
+# They act on the computer of the server.
+LOCAL_ONLY = ("/stop", config.FILMS_PATH + "/settings/key", config.FILMS_PATH + "/settings/backup")
 WITHOUT_ACCOUNT = ("/login", "/join", "/health", "/static/", "/robots.txt")
 GUEST_PAGES = tuple(config.FILMS_PATH + path for path in ("/explore", "/title/", "/tmdb/"))
+# The invented example of Coffre, without the pages that only hold a form.
+GUEST_MONEY = re.compile(config.MONEY_PATH + r"(/accounts(/\d+)?)?")
+# Only for the person who runs the app. Their referral links are shown to the others, as a list.
+OWNER_ONLY = re.compile(config.MONEY_PATH + r"(/todo|/referrals/[^/]+|/accounts/\d+/step)(/.*)?")
 
 
 def open_to_guests(request: Request) -> bool:
     path = request.url.path
     return path.startswith(WITHOUT_ACCOUNT) or request.method != "POST" and (
-        path in ("/", config.FILMS_PATH) or path.startswith(GUEST_PAGES))
+        path in ("/", config.FILMS_PATH) or path.startswith(GUEST_PAGES)
+        or GUEST_MONEY.fullmatch(path) is not None)
 
 
 @app.middleware("http")
@@ -70,9 +76,13 @@ async def choose_account(request: Request, call_next):
     if account is None and not open_to_guests(request):
         if request.method == "POST":
             return PlainTextResponse("Sign in first.", status_code=401)
-        return RedirectResponse("/login", status_code=303)
+        in_money = request.url.path.startswith(config.MONEY_PATH)
+        return RedirectResponse(f"/login?to={config.MONEY_PATH}" if in_money else "/login",
+                                status_code=303)
     request.state.account = account
     with accounts.using(account["id"] if account else config.GUEST):
+        if OWNER_ONLY.fullmatch(request.url.path) and not config.owner():
+            return PlainTextResponse("This page does not exist.", status_code=404)
         return await call_next(request)
 
 

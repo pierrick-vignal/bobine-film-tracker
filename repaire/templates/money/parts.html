@@ -6,17 +6,20 @@
 
 {% macro examples_notice() %}{% if examples %}<form class="examples" method="post" action="{{ money_path }}/examples/delete" data-confirm="Delete every example value? Your real values stay." data-full><p>The past values, the gains and the yearly return are <strong>invented examples</strong>. They disappear with your next real update.</p><button class="quiet">Delete them now</button></form>{% endif %}{% endmacro %}
 
+{# Deposits are not typed in the short version, so this is never called a gain. #}
+{% macro change(amount, day) %}{{ tile(amount|euros(True), "change", "since %s, deposits included"|format(day|short_date)) }}{% endmacro %}
+
 {% macro status(account) %}<span class="status status-{{ account.status }}">{{ statuses[account.status] }}</span>{% endmacro %}
 
 {% macro line(chart, label) %}
 <figure class="line-chart" data-points="{{ chart.points|tojson|forceescape }}">
-  <figcaption><span class="key key-value"></span>Value <span class="key key-put-in"></span>Money invested</figcaption>
+  <figcaption><span class="key key-value"></span>Value{% if owner() %} <span class="key key-put-in"></span>Money invested{% endif %}</figcaption>
   <div class="plot" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="{{ chart.points|length - 1 }}" aria-valuenow="{{ chart.points|length - 1 }}" aria-valuetext="{{ chart.points[-1].value|euros }}, {{ chart.points[-1].day|short_date }}" aria-label="{{ label }}: {{ chart.points[0].value|euros }} on {{ chart.points[0].day|short_date }}, {{ chart.points[-1].value|euros }} on {{ chart.points[-1].day|short_date }}. Arrow keys read each date.">
     {% for step in chart.steps %}<span class="step" style="top:{{ step.y }}%"><span>{{ step.amount|euros }}</span></span>{% endfor %}
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline class="put-in" points="{{ chart.put_in }}"/><polyline class="value" points="{{ chart.value }}"/></svg>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{% if owner() %}<polyline class="put-in" points="{{ chart.put_in }}"/>{% endif %}<polyline class="value" points="{{ chart.value }}"/></svg>
     <span class="end-dot" style="left:100%;top:{{ chart.points[-1].y }}%"></span>
     <span class="cursor" hidden></span>
-    <p class="tip" hidden><strong></strong><span></span><span></span></p>
+    <p class="tip" hidden><strong></strong><span></span>{% if owner() %}<span></span>{% endif %}</p>
   </div>
   <div class="dates" aria-hidden="true">{% for day in chart.days %}<span style="left:{{ day.x }}%">{{ day.label }}</span>{% endfor %}</div>
 </figure>
@@ -38,27 +41,31 @@
 </div>
 {% endmacro %}
 
+{# The unit is written inside the field. #}
+{% macro amount(id, name, value="", unit="€", required=false, placeholder="") %}<span class="unit"><input id="{{ id }}" name="{{ name }}" inputmode="decimal" autocomplete="off" value="{{ value }}" placeholder="{{ placeholder }}" aria-describedby="{{ id }}-unit"{% if required %} required{% endif %}><span id="{{ id }}-unit">{{ unit }}</span></span>{% endmacro %}
+
 {% macro entry_fields(account) %}
-<div><label for="value">Value, in €</label><input id="value" name="value_{{ account.id }}" inputmode="decimal" required></div>
-<div><label for="added">Added or taken out, in €</label><input id="added" name="added_{{ account.id }}" inputmode="decimal" placeholder="0"></div>
+<div><label for="value">Value</label>{{ amount("value", "value_%d"|format(account.id), required=true) }}</div>
+{% if owner() %}<div><label for="added">Added or taken out</label>{{ amount("added", "added_%d"|format(account.id), placeholder=plain(account.planned or 0)) }}</div>{% endif %}
 <div><label for="day">Date</label><input id="day" name="day" type="date" value="{{ today }}" max="{{ today }}" required></div>
 {% endmacro %}
 
 {% macro plain(value) %}{% if value is not none and value is defined %}{{ (value|string).removesuffix(".0") }}{% endif %}{% endmacro %}
 
 {% macro details(account) %}
-<div class="wide"><label for="name">Platform, then the account when it holds several</label><input id="name" name="name" value="{{ account.name }}" placeholder="Northbank · Current account" required></div>
+<div class="wide"><label for="name">Platform *</label><input id="name" name="name" value="{{ account.name }}" placeholder="Northbank" required></div>
 <div><label for="category">Category</label><select id="category" name="category">{% for key, label in categories.items() %}<option value="{{ key }}"{% if account.category == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-<div><label for="status">Status</label><select id="status" name="status">{% for key, label in statuses.items() %}<option value="{{ key }}"{% if account.status == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-<div><label for="rate">Expected yearly rate, in %</label><input id="rate" name="rate" inputmode="decimal" value="{{ plain(account.rate) }}"></div>
-<div><label for="monthly">Paid in each month, in €</label><input id="monthly" name="monthly" inputmode="decimal" value="{{ plain(account.monthly) }}"></div>
-<div><label for="minimum">Smallest investment, in €</label><input id="minimum" name="minimum" inputmode="decimal" value="{{ plain(account.minimum) }}"></div>
-<div><label for="target">Target</label><input id="target" name="target" value="{{ account.target }}" placeholder="20% of the total"></div>
+{% if not account.id %}<div><label for="value">Value today</label>{{ amount("value", "value") }}</div>{% endif %}
+<div><label for="rate">Expected yearly rate</label>{{ amount("rate", "rate", plain(account.rate), "%") }}</div>
+<div><label for="monthly">Added each month</label>{{ amount("monthly", "monthly", plain(account.monthly)) }}</div>
+<p class="wide soft">Between two updates, the value grows on its own with this rate and this amount.</p>
+{% if owner() %}<div><label for="status">Status</label><select id="status" name="status">{% for key, label in statuses.items() %}<option value="{{ key }}"{% if account.status == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+<div><label for="minimum">Smallest investment</label>{{ amount("minimum", "minimum", plain(account.minimum)) }}</div>
+<div><label for="target">Target</label><input id="target" name="target" value="{{ account.target }}" placeholder="20% of the total"></div>{% endif %}
 <div class="wide"><label for="link">Link</label><input id="link" name="link" type="url" value="{{ account.link }}" placeholder="https://"></div>
-<div><label for="next_step">Next step</label><input id="next_step" name="next_step" value="{{ account.next_step }}"></div>
-<div><label for="next_date">After</label><input id="next_date" name="next_date" type="date" value="{{ account.next_date or '' }}"></div>
+{% if owner() %}<div><label for="next_step">Next step</label><input id="next_step" name="next_step" value="{{ account.next_step }}"></div>
+<div><label for="next_date">After</label><input id="next_date" name="next_date" type="date" value="{{ account.next_date or '' }}"></div>{% endif %}
 <div class="wide"><label for="notes">Notes</label><textarea id="notes" name="notes" rows="3">{{ account.notes }}</textarea></div>
-<label class="wide check"><input type="checkbox" name="automatic"{% if account.automatic %} checked{% endif %}>It invests on its own</label>
 {% endmacro %}
 {% macro days(task, today) -%}
 {% for date, coming, come in ((task.check, "Check on", "To check since"), (task.after, "After", "Ready since")) if date %}<span class="day{% if date <= today %} ready{% endif %}">{{ come if date <= today else coming }} {{ date|short_date }}</span>{% endfor %}

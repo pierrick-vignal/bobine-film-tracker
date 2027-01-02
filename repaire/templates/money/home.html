@@ -7,29 +7,32 @@
 <p class="intro">Give the value of your accounts. The split and the evolution draw themselves from there.</p>
 <a class="button" href="{{ money_path }}/update">Update the values</a>
 {% else %}
-<p class="intro">Add a first account, then give its value. The split and the evolution draw themselves from there.</p>
+<p class="intro">Add a first account with its value. The split and the evolution draw themselves from there.</p>
 <a class="button" href="{{ money_path }}/accounts/new">Add an account</a>
 {% endif %}
 {% else %}
 <section class="worth" aria-label="Net worth">
   <div>
     <h1>{{ totals.value|euros }}</h1>
-    <p class="soft">in {{ totals.accounts }} account{{ "s" if totals.accounts != 1 }}, last updated on {{ points[-1].day|short_date }}</p>
-    <a class="button" href="{{ money_path }}/update">Update the values</a>
+    <p class="soft">in {{ totals.accounts }} account{{ "s" if totals.accounts != 1 }}, last updated on {{ totals.updated_on|short_date }}{% if totals.estimated %}, estimated since then{% endif %}</p>
+    {% if not guest() %}<a class="button" href="{{ money_path }}/update">Update the values</a>{% if not owner() %} <a class="button quiet" href="{{ money_path }}/accounts/new">Add an account</a>{% endif %}{% endif %}
   </div>
   <dl class="tiles">
-    {{ parts.yearly(yearly, points[0].day) }}
+    {% if owner() %}{{ parts.yearly(yearly, points[0].day) }}
     {{ parts.tile(totals.gain|euros(True), "gained", "since %s, money added left out"|format(points[0].day|short_date)) }}
     {{ parts.tile(totals.income|euros, "expected over a year", "%.1f%% on average, before tax"|format(totals.rate)) }}
-    {{ parts.tile(totals.monthly|euros, "paid in each month", "planned on the accounts") }}
+    {{ parts.tile(totals.monthly|euros, "paid in each month", "added automatically") }}
+    {% else %}{% if points|length > 1 %}{{ parts.change(points[-1].value - points[0].value, points[0].day) }}{% endif %}
+    {% if totals.income %}{{ parts.tile(totals.income|euros, "expected over a year", "%.1f%% on average, before tax"|format(totals.rate)) }}{% endif %}
+    {% if totals.monthly %}{{ parts.tile(totals.monthly|euros, "invested each month", "added automatically") }}{% endif %}{% endif %}
   </dl>
 </section>
 {{ parts.examples_notice() }}
 
-{% if maps %}
+{% if maps and (owner() or totals.accounts > 1) %}
 <section class="block switch" aria-labelledby="split">
   <div class="section-head"><h2 id="split">Where it is</h2>
-  <div class="tabs" role="group" aria-label="Group by">{% for way in maps %}<button type="button" class="plain" data-screen="map-{{ way.key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ way.label }}</button>{% endfor %}</div></div>
+  {% if maps|length > 1 %}<div class="tabs" role="group" aria-label="Group by">{% for way in maps %}<button type="button" class="plain" data-screen="map-{{ way.key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ way.label }}</button>{% endfor %}</div>{% endif %}</div>
   {% for way in maps %}<article id="map-{{ way.key }}" class="by-{{ way.key }}"{% if not loop.first %} hidden{% endif %}>{{ parts.map(way.groups, totals.positive) }}{% if way.key == "when" %}<p class="left-out soft">Estimated from the kind of account: loans take months to be repaid, employee savings wait for a home purchase or retirement.</p>{% endif %}</article>{% endfor %}
   {% if totals.overdrawn %}<p class="left-out soft">Overdrawn accounts ({{ totals.overdrawn|euros }}) are left out.</p>{% endif %}
 </section>
