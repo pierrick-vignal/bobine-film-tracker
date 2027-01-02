@@ -153,11 +153,12 @@ def test_the_to_do_list_is_for_the_owner_who_shares_only_the_links(server):
                             ("CODE12", 'href="https://amber.example"')):
         anna.post("/coffre/referrals/1", data={"referral": referral, "referral_friend": "€10"})
         assert shown in bob.get("/coffre/referrals").text
-    # A platform that is only advised has a place in the list, without a link of mine nor a bonus.
+    # A platform that is only advised has a place in the list, without a bonus nor a link.
     anna.post("/coffre/accounts", data=own | {"name": "Bank", "category": "cash",
                                               "link": "https://bank.example/login"})
     anna.post("/coffre/referrals/2", data={"referral_rank": "1"})
-    assert 'href="https://bank.example"' in bob.get("/coffre/referrals").text
+    advice = bob.get("/coffre/referrals").text
+    assert "<h3>Bank</h3>" in advice and "bank.example" not in advice
     for path in ("/todo", "/referrals/1"):
         assert anna.get(f"/coffre{path}").status_code == 200
         assert bob.get(f"/coffre{path}").status_code == 404

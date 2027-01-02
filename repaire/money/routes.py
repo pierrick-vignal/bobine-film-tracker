@@ -387,7 +387,7 @@ def shared_referrals() -> list[dict]:
             site = urlsplit(account["link"])
             found.append({name: account[name] for name in (
                 "name", "category", "referral", "referral_friend")} | {
-                # To join without a link of mine: only the home page, the link can be a private one.
+                # Where to type a code. Only the home page: the link can be a private one.
                 "site": f"https://{site.hostname}" if site.hostname else "",
                 "picture": picture and "data:image/png;base64,"
                                        + b64encode(picture.read_bytes()).decode()})
