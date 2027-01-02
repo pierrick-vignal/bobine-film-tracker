@@ -467,7 +467,20 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .referrals td:nth-child(2) { padding-block: .8rem; white-space: nowrap; }
 .referrals td:nth-child(2) a { display: inline-block; padding-block: .3rem; }
 .referrals :is(td:nth-child(3), td:nth-child(4)) { width: 15%; font-weight: 700; }
-.referrals .terms { width: 40%; padding-right: 0; white-space: pre-line; }
+.referrals .terms { width: 40%; white-space: pre-line; }
+.referrals td:last-child { padding-right: 0; }
+/* Too narrow for six columns: the conditions go under the other cells. */
+@media (max-width: 62rem) {
+  .referrals { min-width: 0; }
+  .referrals thead { display: none; }
+  .referrals tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .6rem 1rem; padding: 1rem 0; border-top: 1px solid var(--hair); }
+  .referrals tr :is(th, td) { width: auto; padding: 0; border: 0; }
+  .referrals tr :is(td:nth-child(3), td:nth-child(4), td.terms) { grid-column: 1 / -1; width: auto; }
+  .referrals td:nth-child(3)::before { content: "For me: "; color: var(--soft); font-weight: 400; }
+  .referrals td:nth-child(4)::before { content: "For them: "; color: var(--soft); font-weight: 400; }
+  .referrals td:last-child { grid-row: 1; grid-column: 3; }
+}
+.referral-choices { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; }
 .platform { display: flex; align-items: center; gap: .8rem; }
 .site { position: relative; z-index: 1; display: inline-grid; flex: none; }
 .site:is(:hover, :focus-visible) .logo { box-shadow: 0 0 0 3px var(--accent); }

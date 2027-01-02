@@ -178,7 +178,7 @@ def test_every_page_opens(client):
     assert "No account yet" in client.get("/").text
     account_id = add(client, status="idea", rate="")
     for path in ("", "/accounts", "/accounts/new", f"/accounts/{account_id}", "/todo", "/update",
-                 "/settings"):
+                 "/settings", "/referrals", f"/referrals/{account_id}"):
         assert client.get(f"/coffre{path}").status_code == 200
     save(client, "2026-01-01", **{f"value_{account_id}": "1000"})
     assert "The line starts with a second date" in client.get("/coffre").text
@@ -732,24 +732,34 @@ def test_details_leave_with_the_step(client, base):
     assert not base.execute("SELECT * FROM details").fetchall()
 
 
-def test_referrals_are_listed_with_what_they_bring(client, base):
-    assert 'id="referrals"' not in client.get("/coffre/accounts").text
-    account = add(client, referral="https://example.com/?ref=abc", referral_mine="€25",
-                  referral_friend="€10", referral_terms="€500 in 30 days")
-    page = client.get("/coffre/accounts").text
+def test_referrals_have_their_own_page(client, base):
+    account = add(client)
+    assert "No referral yet" in client.get("/coffre/referrals").text
+    client.post(f"/coffre/referrals/{account}", data={
+        "referral": "https://example.com/?ref=abc", "referral_mine": "€25",
+        "referral_friend": "€10", "referral_terms": "€500 in 30 days"})
+    page = client.get("/coffre/referrals").text
     for text in ('data-copy="https://example.com/?ref=abc"', "€25", "€10", "€500 in 30 days"):
         assert text in page
-    assert 'value="https://example.com/?ref=abc"' in client.get(f"/coffre/accounts/{account}").text
-    other = add(client, name="No link yet", referral_friend="1%")
-    assert "To add" in client.get("/coffre/accounts").text
-    client.post(f"/coffre/accounts/{other}", data=ACCOUNT | {
-        "name": "No link yet", "referral_friend": "1%", "referral_page": "https://example.com/me"})
-    assert 'href="https://example.com/me"' in client.get("/coffre/accounts").text
+    client.post(f"/coffre/accounts/{account}", data=ACCOUNT | {"name": "Renamed"})
+    assert 'value="https://example.com/?ref=abc"' in client.get(
+        f"/coffre/referrals/{account}").text
+
+
+def test_a_missing_referral_link_says_where_to_find_it(client, base):
+    account = add(client)
+    client.post(f"/coffre/referrals/{account}", data={"referral_friend": "1%"})
+    assert "To add" in client.get("/coffre/referrals").text
+    client.post(f"/coffre/referrals/{account}", data={"referral_page": "https://example.com/me"})
+    assert 'href="https://example.com/me"' in client.get("/coffre/referrals").text
+    assert client.post(f"/coffre/referrals/{account}", data={
+        "referral_page": "javascript:alert(1)"}).status_code == 400
 
 
 def test_a_referral_can_be_a_code_and_is_never_a_link(client, base):
-    add(client, referral="javascript:alert(1)")
-    page = client.get("/coffre/accounts").text
+    account = add(client)
+    client.post(f"/coffre/referrals/{account}", data={"referral": "javascript:alert(1)"})
+    page = client.get("/coffre/referrals").text
     assert 'data-copy="javascript:alert(1)"' in page
     assert 'href="javascript' not in page
 

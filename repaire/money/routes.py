@@ -73,19 +73,21 @@ def monthly_amount(text: str) -> float | None:
     return amount
 
 
+def check_link(text: str) -> None:
+    if text and not text.startswith(("https://", "http://")):
+        raise HTTPException(400, "The link must start with https://")
+
+
 async def account_form(request: Request) -> dict:
     """Check the form that creates or edits an account."""
     form = await request.form()
     text = {name: str(form.get(name, "")).strip() for name in (
-        "name", "category", "status", "link", "referral", "referral_mine", "referral_friend",
-        "referral_terms", "referral_page", "target", "next_step", "next_date", "notes")}
+        "name", "category", "status", "link", "target", "next_step", "next_date", "notes")}
     if not text["name"]:
         raise HTTPException(400, "An account needs a name.")
     if text["category"] not in portfolio.CATEGORIES or text["status"] not in portfolio.STATUSES:
         raise HTTPException(400, "Choose a category and a status from the lists.")
-    for name in ("link", "referral_page"):
-        if text[name] and not text[name].startswith(("https://", "http://")):
-            raise HTTPException(400, "A link must start with https://")
+    check_link(text["link"])
     rate = number(str(form.get("rate", "")), "Yearly rate")
     if rate is not None and not -100 <= rate <= 100:
         raise HTTPException(400, "The yearly rate must be a percentage, such as 11.5.")
@@ -323,6 +325,33 @@ def delete_account(database: Database, account: ExistingAccount):
 def delete_entry(database: Database, account: ExistingAccount, day: Annotated[str, Form()]):
     database.execute("DELETE FROM entries WHERE account_id = ? AND day = ?", (account["id"], day))
     return back_to(f"/accounts/{account['id']}")
+
+
+REFERRAL = ("referral", "referral_mine", "referral_friend", "referral_terms", "referral_page")
+
+
+@router.get("/referrals")
+def show_referrals(request: Request, database: Database):
+    """What each platform gives when a friend joins, to both of us, and the link to send."""
+    found = sorted(portfolio.accounts(database), key=lambda account: account["name"].lower())
+    known = [account for account in found if any(account[name] for name in REFERRAL)]
+    return page(request, "referrals", "referrals", found=known,
+                others=[account for account in found if account not in known])
+
+
+@router.get("/referrals/{account_id}")
+def show_referral(request: Request, account: ExistingAccount):
+    return page(request, "referral", "referrals", account=account)
+
+
+@router.post("/referrals/{account_id}")
+def edit_referral(database: Database, account: ExistingAccount, form: ValuesForm):
+    values = {name: str(form.get(name, "")).strip() for name in REFERRAL}
+    check_link(values["referral_page"])
+    changes = ", ".join(f"{name} = :{name}" for name in REFERRAL)
+    database.execute(f"UPDATE accounts SET {changes} WHERE id = :id",
+                     values | {"id": account["id"]})
+    return back_to("/referrals")
 
 
 @router.get("/update")

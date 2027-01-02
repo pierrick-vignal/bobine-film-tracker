@@ -1,0 +1,16 @@
+{% extends "money/layout.html" %}
+{% block title %}Referral of {{ account.name }} – {{ money_name }}{% endblock %}
+{% block main %}
+<div class="page-head"><h1>{{ parts.logo(account) }}{{ account.name }}</h1></div>
+<section class="block">
+  <h2>Referral</h2>
+  <form method="post" action="{{ money_path }}/referrals/{{ account.id }}" class="fields" data-full>
+    <div class="wide"><label for="referral">Link or code, to give to a friend</label><input id="referral" name="referral" value="{{ account.referral }}"></div>
+    <div class="wide"><label for="referral_page">Page of the platform that shows it</label><input id="referral_page" name="referral_page" type="url" value="{{ account.referral_page }}" placeholder="https://"></div>
+    <div><label for="referral_mine">What it brings to me</label><input id="referral_mine" name="referral_mine" value="{{ account.referral_mine }}"></div>
+    <div><label for="referral_friend">What it brings to them</label><input id="referral_friend" name="referral_friend" value="{{ account.referral_friend }}"></div>
+    <div class="wide"><label for="referral_terms">Conditions</label><textarea id="referral_terms" name="referral_terms" rows="4">{{ account.referral_terms }}</textarea></div>
+    <button>Save the referral</button>
+  </form>
+</section>
+{% endblock %}

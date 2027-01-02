@@ -1,0 +1,20 @@
+{% extends "money/layout.html" %}
+{% block title %}Referrals – {{ money_name }}{% endblock %}
+{% block main %}
+<h1>Referrals</h1>
+{% if found %}<div class="scroll"><table class="referrals">
+  <thead><tr><th>Platform</th><th>My link</th><th>For me</th><th>For them</th><th>Conditions</th><th></th></tr></thead>
+  <tbody>{% for account in found %}<tr>
+    <th scope="row"><div class="platform">{{ parts.logo(account) }}<a href="{{ parts.link(account.id) }}">{{ account.name }}</a></div></th>
+    <td>{% if account.referral %}<button type="button" data-copy="{{ account.referral }}" title="{{ account.referral }}" aria-label="Copy the referral of {{ account.name }}">Copy</button>{% elif account.referral_page %}<a href="{{ account.referral_page }}" target="_blank" rel="noreferrer">Find it</a>{% else %}<span class="soft">To add</span>{% endif %}</td>
+    <td>{{ account.referral_mine or "–" }}</td>
+    <td>{{ account.referral_friend or "–" }}</td>
+    <td class="terms">{{ account.referral_terms or "–" }}</td>
+    <td><a href="{{ money_path }}/referrals/{{ account.id }}" aria-label="Edit the referral of {{ account.name }}">Edit</a></td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="empty-chart">No referral yet. Choose a platform below to add its link and what it brings.</p>{% endif %}
+{% if others %}<details class="block edit" id="add"><summary>Add a referral</summary>
+  <p class="referral-choices">{% for account in others %}<a href="{{ money_path }}/referrals/{{ account.id }}">{{ account.name }}</a>{% endfor %}</p>
+</details>{% endif %}
+{% endblock %}

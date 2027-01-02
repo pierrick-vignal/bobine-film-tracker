@@ -6,7 +6,7 @@
 <header class="bar">
   <a class="brand" href="{{ money_path }}"><img src="/static/money.svg" alt="">{{ money_name }}</a>
   <nav>
-    {% for key, label in [("home", "Home"), ("accounts", "Accounts"), ("update", "Update"), ("todo", "To do")] %}
+    {% for key, label in [("home", "Home"), ("accounts", "Accounts"), ("update", "Update"), ("todo", "To do"), ("referrals", "Referrals")] %}
     <a href="{{ money_path }}{{ "/" ~ key if key != "home" }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
