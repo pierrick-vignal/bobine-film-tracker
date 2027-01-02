@@ -732,20 +732,31 @@ def test_details_leave_with_the_step(client, base):
     assert not base.execute("SELECT * FROM details").fetchall()
 
 
-def test_referral_links_are_listed_to_be_copied(client, base):
+def test_referrals_are_listed_with_what_they_bring(client, base):
     assert 'id="referrals"' not in client.get("/coffre/accounts").text
-    account = add(client, referral="https://example.com/?ref=abc")
+    account = add(client, referral="https://example.com/?ref=abc", referral_mine="€25",
+                  referral_friend="€10", referral_terms="€500 in 30 days")
     page = client.get("/coffre/accounts").text
-    assert 'data-copy="https://example.com/?ref=abc"' in page
+    for text in ('data-copy="https://example.com/?ref=abc"', "€25", "€10", "€500 in 30 days"):
+        assert text in page
     assert 'value="https://example.com/?ref=abc"' in client.get(f"/coffre/accounts/{account}").text
-    refused = client.post("/coffre/accounts", data=ACCOUNT | {
-        "name": "Other", "referral": "javascript:alert(1)"})
-    assert refused.status_code == 400
+    other = add(client, name="No link yet", referral_friend="1%")
+    assert "To add" in client.get("/coffre/accounts").text
+    client.post(f"/coffre/accounts/{other}", data=ACCOUNT | {
+        "name": "No link yet", "referral_friend": "1%", "referral_page": "https://example.com/me"})
+    assert 'href="https://example.com/me"' in client.get("/coffre/accounts").text
 
 
-def test_an_older_database_receives_the_referral_column(client, base):
+def test_a_referral_can_be_a_code_and_is_never_a_link(client, base):
+    add(client, referral="javascript:alert(1)")
+    page = client.get("/coffre/accounts").text
+    assert 'data-copy="javascript:alert(1)"' in page
+    assert 'href="javascript' not in page
+
+
+def test_an_older_database_receives_the_referral_columns(client, base):
     add(client)
-    base.execute("ALTER TABLE accounts DROP COLUMN referral")
+    base.execute("ALTER TABLE accounts DROP COLUMN referral_terms")
     base.commit()
     database.initialise()
-    assert base.execute("SELECT referral FROM accounts").fetchone()["referral"] == ""
+    assert base.execute("SELECT referral_terms FROM accounts").fetchone()["referral_terms"] == ""

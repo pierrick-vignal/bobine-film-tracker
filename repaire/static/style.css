@@ -460,8 +460,14 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .whole::after { content: ""; position: absolute; inset: 0; }
 .whole:hover { text-decoration: underline; }
 .tasks div .soft { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.referrals li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 6.5rem; }
-.referrals .address { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.referrals { width: 100%; min-width: 52rem; margin-top: 2rem; border-collapse: collapse; }
+.referrals :is(th, td) { padding: .8rem 1.5rem .8rem 0; border-top: 1px solid var(--hair); text-align: left; vertical-align: top; font-weight: 400; }
+.referrals thead th { border: 0; color: var(--soft); font-size: .93rem; white-space: nowrap; }
+.referrals td { padding-block: 1.1rem; }
+.referrals td:nth-child(2) { padding-block: .8rem; white-space: nowrap; }
+.referrals td:nth-child(2) a { display: inline-block; padding-block: .3rem; }
+.referrals :is(td:nth-child(3), td:nth-child(4)) { width: 15%; font-weight: 700; }
+.referrals .terms { width: 40%; padding-right: 0; white-space: pre-line; }
 .platform { display: flex; align-items: center; gap: .8rem; }
 .site { position: relative; z-index: 1; display: inline-grid; flex: none; }
 .site:is(:hover, :focus-visible) .logo { box-shadow: 0 0 0 3px var(--accent); }

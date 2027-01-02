@@ -4,7 +4,11 @@ CREATE TABLE IF NOT EXISTS accounts (
     category TEXT NOT NULL,
     status TEXT NOT NULL,
     link TEXT NOT NULL DEFAULT '',
-    referral TEXT NOT NULL DEFAULT '',  -- the link given to a friend who wants to join
+    referral TEXT NOT NULL DEFAULT '',  -- the link or the code given to a friend who wants to join
+    referral_mine TEXT NOT NULL DEFAULT '',  -- what it brings to me, then to the friend
+    referral_friend TEXT NOT NULL DEFAULT '',
+    referral_terms TEXT NOT NULL DEFAULT '',
+    referral_page TEXT NOT NULL DEFAULT '',  -- where the platform shows my link
     rate REAL,
     monthly REAL,
     minimum REAL,

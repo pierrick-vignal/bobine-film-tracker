@@ -55,7 +55,11 @@
 <div><label for="minimum">Smallest investment, in €</label><input id="minimum" name="minimum" inputmode="decimal" value="{{ plain(account.minimum) }}"></div>
 <div><label for="target">Target</label><input id="target" name="target" value="{{ account.target }}" placeholder="20% of the total"></div>
 <div class="wide"><label for="link">Link</label><input id="link" name="link" type="url" value="{{ account.link }}" placeholder="https://"></div>
-<div class="wide"><label for="referral">Referral link, to give to a friend</label><input id="referral" name="referral" type="url" value="{{ account.referral }}" placeholder="https://"></div>
+<div class="wide"><label for="referral">Referral link or code, to give to a friend</label><input id="referral" name="referral" value="{{ account.referral }}"></div>
+<div class="wide"><label for="referral_page">Page of the platform that shows it</label><input id="referral_page" name="referral_page" type="url" value="{{ account.referral_page }}" placeholder="https://"></div>
+<div><label for="referral_mine">What the referral brings to me</label><input id="referral_mine" name="referral_mine" value="{{ account.referral_mine }}"></div>
+<div><label for="referral_friend">What it brings to them</label><input id="referral_friend" name="referral_friend" value="{{ account.referral_friend }}"></div>
+<div class="wide"><label for="referral_terms">Conditions of the referral</label><textarea id="referral_terms" name="referral_terms" rows="2">{{ account.referral_terms }}</textarea></div>
 <div><label for="next_step">Next step</label><input id="next_step" name="next_step" value="{{ account.next_step }}"></div>
 <div><label for="next_date">After</label><input id="next_date" name="next_date" type="date" value="{{ account.next_date or '' }}"></div>
 <div class="wide"><label for="notes">Notes</label><textarea id="notes" name="notes" rows="3">{{ account.notes }}</textarea></div>

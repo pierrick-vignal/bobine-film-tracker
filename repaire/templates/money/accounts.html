@@ -17,14 +17,20 @@
     <td data-key="{{ (statuses|list).index(account.status) }}">{{ parts.status(account) }}{% if account.next_step %}<small>{{ account.next_step }}</small>{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
-{% set referrals = found|selectattr("referral")|sort(attribute="name", case_sensitive=false) %}
+{% set referrals = [] %}
+{% for account in found|sort(attribute="name", case_sensitive=false) if account.referral or account.referral_mine or account.referral_friend %}{% set _ = referrals.append(account) %}{% endfor %}
 {% if referrals %}<section class="block" id="referrals">
   <h2>Referral links</h2>
-  <ul class="tasks referrals">{% for account in referrals %}<li>
-    <span class="platform">{{ parts.logo(account) }}<a href="{{ parts.link(account.id) }}">{{ account.name }}</a></span>
-    <a class="address" href="{{ account.referral }}" target="_blank" rel="noreferrer">{{ account.referral }}</a>
-    <button type="button" data-copy="{{ account.referral }}" aria-label="Copy the referral link of {{ account.name }}">Copy</button>
-  </li>{% endfor %}</ul>
+  <div class="scroll"><table class="referrals">
+    <thead><tr><th>Platform</th><th>My link</th><th>For me</th><th>For them</th><th>Conditions</th></tr></thead>
+    <tbody>{% for account in referrals %}<tr>
+      <th scope="row"><div class="platform">{{ parts.logo(account) }}<a href="{{ parts.link(account.id) }}">{{ account.name }}</a></div></th>
+      <td>{% if account.referral %}<button type="button" data-copy="{{ account.referral }}" title="{{ account.referral }}" aria-label="Copy the referral of {{ account.name }}">Copy</button>{% else %}{% if account.referral_page %}<a href="{{ account.referral_page }}" target="_blank" rel="noreferrer">Find it</a>{% else %}<span class="soft">To add</span>{% endif %}{% endif %}</td>
+      <td>{{ account.referral_mine or "–" }}</td>
+      <td>{{ account.referral_friend or "–" }}</td>
+      <td class="terms">{{ account.referral_terms or "–" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
 </section>{% endif %}
 {% endif %}
 {% endblock %}
