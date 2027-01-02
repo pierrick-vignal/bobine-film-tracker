@@ -2,7 +2,7 @@
 {% block theme %}hub{% endblock %}
 {% block body %}
 <header class="hub-bar">
-  <h1>{{ hub_name }}</h1>
+  <h1 class="brand"><img src="/static/hub.svg" alt="">{{ hub_name }}</h1>
   {% if can_stop %}<form method="post" action="/stop"><button class="quiet">Turn off</button></form>{% endif %}
   {% if online() %}{% include "account_link.html" %}{% endif %}
 </header>
