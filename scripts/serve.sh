@@ -4,4 +4,5 @@ cd "$(dirname "$0")/.." || exit 1
 set -a
 . ./.env
 set +a
-exec .venv/bin/python -m uvicorn repaire.main:app --host "$IP" --port "$PORT" --forwarded-allow-ips "*"
+exec .venv/bin/python -m uvicorn repaire.main:app --host "$IP" --port "$PORT" --forwarded-allow-ips "*" \
+    --http repaire.server:Protocol

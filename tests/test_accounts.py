@@ -337,7 +337,7 @@ def test_joining_needs_the_invitation_a_free_name_and_a_password(server, monkeyp
 
 def test_the_session_lasts_and_ends_when_asked(server):
     anna, _ = join("Anna")
-    [cookie] = anna.cookies.jar
+    [cookie] = [one for one in anna.cookies.jar if one.name == accounts.COOKIE]
     assert cookie.secure and cookie.has_nonstandard_attr("HttpOnly")
     assert cookie.expires - accounts.time.time() > 360 * 24 * 3600
     stolen = {accounts.COOKIE: cookie.value}
@@ -388,3 +388,50 @@ def test_the_copy_of_a_library_leaves_coffre_out(tmp_path, monkeypatch):
     assert copy_films(tmp_path / "repaire.db", copy)["titles"] == 1
     assert b"Gold" in copy.read_bytes()
     assert b"Northbank" not in copy.read_bytes() and b"bank_links" not in copy.read_bytes()
+
+
+def test_kept_connections_stay_with_their_account(server):
+    """Online the connections are used again, never for the data of somebody else."""
+    people = {name: join(name)[0] for name in ("Anna", "Bob")}
+    for name, person in people.items():
+        answer = person.post("/coffre/accounts", data={"name": f"Bank of {name}",
+                                                       "category": "cash", "status": "core"})
+        assert answer.status_code == 200
+    for _ in range(3):
+        for name, other in (("Anna", "Bob"), ("Bob", "Anna")):
+            page = people[name].get("/coffre/accounts").text
+            assert f"Bank of {name}" in page and f"Bank of {other}" not in page
+
+
+def test_a_failed_change_is_undone_on_a_kept_connection(server, tmp_path):
+    path = tmp_path / "trial.db"
+    with database.kept(path, "CREATE TABLE things (name TEXT)") as connection:
+        connection.execute("INSERT INTO things VALUES ('kept')")
+    with pytest.raises(ValueError), database.kept(path) as again:
+        assert again is connection
+        again.execute("DELETE FROM things")
+        raise ValueError
+    with database.kept(path) as connection:
+        assert connection.execute("SELECT count(*) FROM things").fetchone()[0] == 1
+
+
+def test_what_the_browser_may_keep_and_load(server):
+    anna, _ = join("Anna")
+    page = anna.get("/coffre")
+    assert "script-src 'self'" in page.headers["content-security-policy"]
+    assert page.headers["cache-control"] == "private, no-cache"
+    assert "Cookie" in page.headers["vary"]
+    ahead = anna.get("/coffre", headers={"Sec-Purpose": "prefetch"})
+    assert ahead.headers["cache-control"] == "private, max-age=10"
+    assert "immutable" in anna.get("/static/style.css?v=1").headers["cache-control"]
+    # A page asked for before a change must not be shown after it.
+    before = anna.cookies["saved"]
+    anna.post("/coffre/accounts", data={"name": "Bank", "category": "cash", "status": "core"})
+    assert anna.cookies["saved"] != before
+
+
+def test_the_number_of_accounts_is_limited(server, monkeypatch):
+    monkeypatch.setattr(accounts, "MOST_ACCOUNTS", 1)
+    join("Anna")
+    _, answer = join("Bob")
+    assert answer.status_code == 400 and "no room" in answer.text

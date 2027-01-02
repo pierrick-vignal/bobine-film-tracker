@@ -4,6 +4,7 @@ import json
 import os
 import threading
 from contextvars import ContextVar
+from functools import cache
 from pathlib import Path
 
 import httpx
@@ -51,16 +52,19 @@ def owner() -> bool:
     return folder is None or folder.name == OWNER
 
 
-def root_dir() -> Path:
-    path = Path(os.environ.get("REPAIRE_DATA", PACKAGE_DIR.parent / "data"))
+@cache
+def made(path: Path) -> Path:
+    """Create the folder once: the disk of a host is on a network, where each call counts."""
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def root_dir() -> Path:
+    return made(Path(os.environ.get("REPAIRE_DATA", PACKAGE_DIR.parent / "data")))
 
 
 def data_dir() -> Path:
-    path = account_dir.get() or root_dir()
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    return made(account_dir.get() or root_dir())
 
 
 def read_settings() -> dict:

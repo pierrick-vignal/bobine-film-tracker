@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
@@ -53,6 +54,18 @@ def image(path: str | None, size: str = "w342") -> str:
     return f"https://image.tmdb.org/t/p/{size}{path}" if path else ""
 
 
+def file_time(path: Path) -> int | None:
+    return path.stat().st_mtime_ns if path.is_file() else None
+
+
+# Online, a logo only changes with a restart, and a page asks for dozens of them.
+known_time = lru_cache(maxsize=2000)(file_time)
+
+
+def logo_time(path: Path) -> int | None:
+    return known_time(path) if config.online() else file_time(path)
+
+
 def logo_file(name: str) -> Path | None:
     """The logo of a platform, when data/logos holds one named after it.
 
@@ -61,13 +74,13 @@ def logo_file(name: str) -> Path | None:
     plain = unicodedata.normalize("NFKD", name.split(" · ")[0]).encode("ascii", "ignore").decode()
     slug = re.sub("[^a-z0-9]+", "-", plain.lower()).strip("-")
     path = config.data_dir() / "logos" / f"{slug}.png"
-    return path if slug and path.is_file() else None
+    return path if slug and logo_time(path) else None
 
 
 def logo(name: str) -> str | None:
     """Its address. The time of the file is part of it: a new picture shows up at once."""
     path = logo_file(name)
-    return path and f"{config.MONEY_PATH}/logos/{path.name}?v={path.stat().st_mtime_ns}"
+    return path and f"{config.MONEY_PATH}/logos/{path.name}?v={logo_time(path)}"
 
 
 templates = Jinja2Templates(directory=config.PACKAGE_DIR / "templates")
@@ -76,6 +89,7 @@ templates.env.filters.update(
     euros=euros, logo=logo, platform=lambda name: name.split(" · ")[0],
     number=lambda value: f"{value or 0:,}", score=lambda value: f"{value:.1f}",
 )
+templates.env.auto_reload = not config.online()  # no look at the disk for each template
 templates.env.globals.update(
     hub_name=config.HUB_NAME, films_name=config.FILMS_NAME, films_path=config.FILMS_PATH,
     money_name=config.MONEY_NAME, money_path=config.MONEY_PATH, online=config.online,

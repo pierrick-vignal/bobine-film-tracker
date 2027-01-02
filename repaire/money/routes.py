@@ -4,7 +4,6 @@ import re
 import secrets
 import sqlite3
 from base64 import b64encode
-from contextlib import closing
 from datetime import date
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -14,7 +13,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from starlette.datastructures import FormData
 
 from .. import accounts, config
-from ..database import Database, connect
+from ..database import Database, kept
 from ..web import logo_file, templates
 from . import banks, emojis, portfolio, powens
 from .charts import flow, line_chart, tree_map
@@ -380,7 +379,7 @@ def referrals(database: sqlite3.Connection) -> list[dict]:
 
 def shared_referrals() -> list[dict]:
     """The referrals of the owner for the others: nothing about their money or their notes."""
-    with accounts.using(config.OWNER), closing(connect()) as connection:
+    with accounts.using(config.OWNER), kept(config.data_dir() / "repaire.db") as connection:
         found = []
         for account in referrals(connection):
             picture = logo_file(account["name"])

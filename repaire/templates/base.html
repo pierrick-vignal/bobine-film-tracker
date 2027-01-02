@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ hub_name }}{% endblock %}</title>
-<link rel="icon" type="image/svg+xml" href="/static/{% block icon %}hub{% endblock %}.svg">
+<link rel="icon" type="image/svg+xml" href="/static/{% block icon %}hub{% endblock %}.svg?v={{ version }}">
+<link rel="preload" href="/static/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+{% block ahead %}{% endblock %}
 <link rel="stylesheet" href="/static/style.css?v={{ version }}">
 <script src="/static/app.js?v={{ version }}" defer></script>
 <noscript><style>.apply,#genres{display:flex!important}</style></noscript>

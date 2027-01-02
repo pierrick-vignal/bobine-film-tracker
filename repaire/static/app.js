@@ -10,6 +10,24 @@ document.addEventListener("click", (event) => {
   if (event.detail > 1 && event.target.closest("form button:not([type=button])")) event.preventDefault();
 }, true);
 
+// Ask for a page as soon as its link is pointed at: it is often there before the click.
+// Not for the two that work on the server: a title to fetch from TMDB, a surprise to draw.
+function askAhead(link) {
+  if (!link || link.origin !== location.origin || link.target || /\/(tmdb|surprise)\b/.test(link.pathname)) return;
+  const address = link.href.split("#")[0];
+  if (address === location.href.split("#")[0] || document.querySelector(`link[rel=prefetch][href="${CSS.escape(address)}"]`)) return;
+  const hint = Object.assign(document.createElement("link"), { rel: "prefetch", href: address });
+  document.head.append(hint);
+  setTimeout(() => hint.remove(), 10000); // the server lets it be kept that long
+}
+let pointed;
+document.addEventListener("pointerover", ({ target }) => {
+  clearTimeout(pointed);
+  const link = target.closest("a[href]");
+  if (link) pointed = setTimeout(askAhead, 65, link);
+});
+document.addEventListener("pointerdown", ({ target }) => askAhead(target.closest("a[href]")));
+
 async function loadPage(url, options) {
   if (options && sending) return null; // one change at a time
   if (options) sending = true;

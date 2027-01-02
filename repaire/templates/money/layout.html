@@ -4,7 +4,7 @@
 {% block icon %}money{% endblock %}
 {% block body %}
 <header class="bar">
-  <a class="brand" href="{{ money_path }}"><img src="/static/money.svg" alt="">{{ money_name }}</a>
+  <a class="brand" href="{{ money_path }}"><img src="/static/money.svg?v={{ version }}" alt="">{{ money_name }}</a>
   <nav>
     {% for key, label in [("home", "Home"), ("accounts", "Accounts"), ("update", "Update"), ("todo", "To do"), ("referrals", "Referrals")] if owner() or key in ("home", "accounts") or key in ("update", "referrals") and not guest() %}
     <a href="{{ money_path }}{{ "/" ~ key if key != "home" }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>

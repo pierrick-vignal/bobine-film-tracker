@@ -2,9 +2,10 @@
 {% import "films/parts.html" as parts %}
 {% block theme %}films{% endblock %}
 {% block icon %}films{% endblock %}
+{% block ahead %}<link rel="preconnect" href="https://image.tmdb.org">{% endblock %}
 {% block body %}
 <header class="bar">
-  <a class="brand" href="{{ films_path }}"><img src="/static/films.svg" alt="">{{ films_name }}</a>
+  <a class="brand" href="{{ films_path }}"><img src="/static/films.svg?v={{ version }}" alt="">{{ films_name }}</a>
   <nav>
     {% for key, label in [("home", "Home"), ("explore", "Explore"), ("library", "Library"), ("watchlist", "Watchlist"), ("statistics", "Statistics")] if not guest() or key in ("home", "explore") %}
     <a href="{{ films_path }}{{ "/" ~ key if key != "home" }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>

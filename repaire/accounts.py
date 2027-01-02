@@ -12,7 +12,7 @@ import sqlite3
 import sys
 import time
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Request
@@ -26,6 +26,7 @@ COOKIE = "session"
 SESSION_SECONDS = 365 * 24 * 3600
 SHORTEST_PASSWORD = 8
 ATTEMPTS, WAIT_SECONDS = 10, 15 * 60
+MOST_ACCOUNTS = 30  # an invitation link can be passed on
 
 # AUTOINCREMENT: the folder of a removed account never goes to a new one.
 SCHEMA = """
@@ -46,14 +47,8 @@ router = APIRouter()
 failures: dict[int, list[float]] = {}
 
 
-@contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
-    with closing(sqlite3.connect(config.root_dir() / "accounts.db", timeout=30)) as connection:
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
-        connection.executescript(SCHEMA)
-        with connection:
-            yield connection
+def connect():
+    return db.kept(config.root_dir() / "accounts.db", SCHEMA)
 
 
 @contextmanager
@@ -91,6 +86,7 @@ def check(name: str, password: str) -> int | None:
     with connect() as connection:
         account = connection.execute("SELECT * FROM accounts WHERE name = ?", (name,)).fetchone()
     if account is None:
+        hashed(password, "00" * 16)  # as slow as a real one, not to tell which names exist
         return None
     recent = [moment for moment in failures.get(account["id"], [])
               if time.time() - moment < WAIT_SECONDS]
@@ -184,6 +180,8 @@ def join(request: Request, invite: Annotated[str, Form()] = "", name: Annotated[
         error = "Choose a name of 1 to 30 characters."
     elif len(password) < SHORTEST_PASSWORD:
         error = f"Choose a password of at least {SHORTEST_PASSWORD} characters."
+    elif len(everyone()) >= MOST_ACCOUNTS:
+        error = "There is no room for a new account. Ask the person who invited you."
     if not error:
         try:
             return open_session(create(name, password), app_path(to))

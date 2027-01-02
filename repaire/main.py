@@ -2,6 +2,7 @@
 
 import os
 import re
+import secrets
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -18,6 +19,7 @@ from .films import enrichment, library, tmdb
 from .films.routes import router as films_router
 from .money import banks, example, portfolio
 from .money.routes import router as money_router
+from .server import OnePiece
 from .web import templates
 
 
@@ -43,9 +45,11 @@ async def lifespan(_: FastAPI):
     yield
     enrichment.stopping.set()
     banks.stopping.set()
+    db.close_kept()
 
 
-app = FastAPI(title=config.HUB_NAME, lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title=config.HUB_NAME, lifespan=lifespan, docs_url=None, redoc_url=None,
+              openapi_url=None, max_body_size=1_000_000)
 app.mount("/static", StaticFiles(directory=config.PACKAGE_DIR / "static"), name="static")
 app.include_router(accounts.router)
 app.include_router(films_router)
@@ -100,6 +104,42 @@ async def refuse_foreign_forms(request: Request, call_next):
     return await call_next(request)
 
 
+ONLINE_HEADERS = {
+    "Content-Security-Policy":
+        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; "
+        "img-src 'self' data: https://image.tmdb.org; connect-src 'self'; base-uri 'none'; "
+        "form-action 'self' https://webview.powens.com; frame-ancestors 'none'",
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",  # an invitation link is a secret
+    "Permissions-Policy": "camera=(), geolocation=(), microphone=(), payment=()",
+}
+
+
+@app.middleware("http")
+async def add_headers(request: Request, call_next):
+    """What the browser may keep, and what a page may load."""
+    response = await call_next(request)
+    headers = response.headers
+    if config.online():
+        headers.update(ONLINE_HEADERS)
+    if request.url.path.startswith("/static/") and response.status_code < 400:
+        # The addresses change with the files, except those of the fonts, which never change.
+        lasting = "v" in request.query_params or "/fonts/" in request.url.path
+        headers["Cache-Control"] = ("public, max-age=31536000, immutable" if lasting
+                                    else "public, max-age=86400")
+    elif headers.get("content-type", "").startswith("text/html"):
+        # app.js asks for a page when its link is pointed at: kept just long enough for the click.
+        ahead = request.headers.get("sec-purpose", "").startswith("prefetch")
+        headers["Cache-Control"] = "private, max-age=10" if ahead else "private, no-cache"
+        headers.add_vary_header("Cookie")
+    if request.method == "POST":  # with Vary, no page asked for before a change is shown after it
+        response.set_cookie("saved", secrets.token_hex(4), samesite="lax", httponly=True,
+                            secure=config.online())
+    return response
+
+
+app.add_middleware(OnePiece)
 app.add_middleware(GZipMiddleware, compresslevel=5)  # pages are ten times lighter
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=[
     "127.0.0.1", "localhost", *filter(None, [os.environ.get("REPAIRE_HOST")])])

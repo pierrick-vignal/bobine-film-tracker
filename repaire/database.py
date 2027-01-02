@@ -2,31 +2,67 @@
 
 import logging
 import sqlite3
+import threading
 from collections.abc import Iterator
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends
 
-from .config import PACKAGE_DIR, data_dir, read_settings
+from .config import PACKAGE_DIR, data_dir, online, read_settings
 
 BACKUPS_KEPT = 7
+IDLE_KEPT = 2  # connections, for each database
+
+idle: dict[Path, list[sqlite3.Connection]] = {}  # by file: nobody gets the data of another account
+idle_lock = threading.Lock()
 
 
-def connect() -> sqlite3.Connection:
+def connect(path: Path | None = None) -> sqlite3.Connection:
     connection = sqlite3.connect(
-        data_dir() / "repaire.db", check_same_thread=False, timeout=30
+        path or data_dir() / "repaire.db", check_same_thread=False, timeout=30
     )
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
 
+@contextmanager
+def kept(path: Path, schema: str = "") -> Iterator[sqlite3.Connection]:
+    """A connection that commits on success and rolls back on error.
+
+    Online it stays open for the next request: the disk of the host is on a network, where opening
+    a database takes longer than reading it. So never replace its file while the app runs.
+    """
+    with idle_lock:
+        connection = idle[path].pop() if idle.get(path) else None
+    if connection is None:
+        connection = connect(path)
+        connection.executescript(schema)
+    try:
+        with connection:
+            yield connection
+        with idle_lock:
+            if online() and len(idle.setdefault(path, [])) < IDLE_KEPT:
+                idle[path].append(connection)
+                connection = None
+    finally:
+        if connection:
+            connection.close()
+
+
+def close_kept() -> None:
+    with idle_lock:
+        for connections in idle.values():
+            while connections:
+                connections.pop().close()
+
+
 def get_database() -> Iterator[sqlite3.Connection]:
     """FastAPI dependency: commit on success, roll back on error."""
-    with closing(connect()) as connection, connection:
+    with kept(data_dir() / "repaire.db") as connection:
         yield connection
 
 
