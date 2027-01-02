@@ -334,7 +334,9 @@ REFERRAL = ("referral", "referral_mine", "referral_friend", "referral_terms", "r
 def show_referrals(request: Request, database: Database):
     """What each platform gives when a friend joins, to both of us, and the link to send."""
     found = sorted(portfolio.accounts(database), key=lambda account: account["name"].lower())
-    known = [account for account in found if any(account[name] for name in REFERRAL)]
+    known = sorted(
+        (account for account in found if any(account[name] for name in REFERRAL)),
+        key=lambda account: (account["referral_rank"] is None, account["referral_rank"] or 0))
     return page(request, "referrals", "referrals", found=known,
                 others=[account for account in found if account not in known])
 
@@ -348,7 +350,11 @@ def show_referral(request: Request, account: ExistingAccount):
 def edit_referral(database: Database, account: ExistingAccount, form: ValuesForm):
     values = {name: str(form.get(name, "")).strip() for name in REFERRAL}
     check_link(values["referral_page"])
-    changes = ", ".join(f"{name} = :{name}" for name in REFERRAL)
+    rank = str(form.get("referral_rank", "")).strip()
+    if rank and not (rank.isdecimal() and len(rank) < 4):
+        raise HTTPException(400, "The place in the list must be a whole number, such as 1.")
+    values["referral_rank"] = int(rank) if rank else None
+    changes = ", ".join(f"{name} = :{name}" for name in values)
     database.execute(f"UPDATE accounts SET {changes} WHERE id = :id",
                      values | {"id": account["id"]})
     return back_to("/referrals")

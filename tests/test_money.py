@@ -756,6 +756,17 @@ def test_a_missing_referral_link_says_where_to_find_it(client, base):
         "referral_page": "javascript:alert(1)"}).status_code == 400
 
 
+def test_referrals_follow_the_chosen_order(client, base):
+    for name, rank in (("Alpha", ""), ("Beta", "10"), ("Gamma", "2")):
+        client.post(f"/coffre/referrals/{add(client, name=name)}", data={
+            "referral": "code", "referral_rank": rank})
+    page = client.get("/coffre/referrals").text
+    assert page.index(">Gamma<") < page.index(">Beta<") < page.index(">Alpha<")
+    account = base.execute("SELECT id FROM accounts").fetchone()["id"]
+    assert client.post(f"/coffre/referrals/{account}", data={
+        "referral_rank": "first"}).status_code == 400
+
+
 def test_a_referral_can_be_a_code_and_is_never_a_link(client, base):
     account = add(client)
     client.post(f"/coffre/referrals/{account}", data={"referral": "javascript:alert(1)"})

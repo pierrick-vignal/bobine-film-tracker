@@ -10,6 +10,7 @@
     <div><label for="referral_mine">What it brings to me</label><input id="referral_mine" name="referral_mine" value="{{ account.referral_mine }}"></div>
     <div><label for="referral_friend">What it brings to them</label><input id="referral_friend" name="referral_friend" value="{{ account.referral_friend }}"></div>
     <div class="wide"><label for="referral_terms">Conditions</label><textarea id="referral_terms" name="referral_terms" rows="4">{{ account.referral_terms }}</textarea></div>
+    <div><label for="referral_rank">Place in the list</label><input id="referral_rank" name="referral_rank" inputmode="numeric" value="{{ account.referral_rank if account.referral_rank is not none }}"></div>
     <button>Save the referral</button>
   </form>
 </section>

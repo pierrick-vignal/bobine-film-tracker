@@ -45,6 +45,8 @@ def initialise() -> None:
             if name not in columns:
                 connection.execute(
                     f"ALTER TABLE accounts ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+        if "referral_rank" not in columns:
+            connection.execute("ALTER TABLE accounts ADD COLUMN referral_rank INTEGER")
 
 
 def copy_to(target: Path) -> None:

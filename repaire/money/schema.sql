@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     referral_friend TEXT NOT NULL DEFAULT '',
     referral_terms TEXT NOT NULL DEFAULT '',
     referral_page TEXT NOT NULL DEFAULT '',  -- where the platform shows my link
+    referral_rank INTEGER,  -- its place in the list, the platforms without one come last
     rate REAL,
     monthly REAL,
     minimum REAL,
