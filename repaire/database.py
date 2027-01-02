@@ -38,6 +38,10 @@ def initialise() -> None:
         connection.execute("PRAGMA journal_mode = WAL")
         for name in ("films/schema.sql", "films/views.sql", "money/schema.sql"):
             connection.executescript((PACKAGE_DIR / name).read_text("utf-8"))
+        # A database made before this column existed does not get it from the schema.
+        columns = {column["name"] for column in connection.execute("PRAGMA table_info(accounts)")}
+        if "referral" not in columns:
+            connection.execute("ALTER TABLE accounts ADD COLUMN referral TEXT NOT NULL DEFAULT ''")
 
 
 def copy_to(target: Path) -> None:

@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     category TEXT NOT NULL,
     status TEXT NOT NULL,
     link TEXT NOT NULL DEFAULT '',
+    referral TEXT NOT NULL DEFAULT '',  -- the link given to a friend who wants to join
     rate REAL,
     monthly REAL,
     minimum REAL,

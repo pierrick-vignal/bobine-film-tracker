@@ -127,6 +127,7 @@ It is a first version:
 - Cash flow of a typical month: what comes in, what is spent, what is invested and what is left.
   Each amount is changed by clicking it on the drawing
 - A to-do list, with the next step of each account, and where each one stands
+- The referral link of each platform, ready to copy for a friend
 - One form to update every account at once. Deposits are typed apart, so they never count as gains
 
 The settings connect banks through [Powens](https://www.powens.com). Each bank account can fill an

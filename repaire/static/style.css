@@ -460,6 +460,8 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .whole::after { content: ""; position: absolute; inset: 0; }
 .whole:hover { text-decoration: underline; }
 .tasks div .soft { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.referrals li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 6.5rem; }
+.referrals .address { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .platform { display: flex; align-items: center; gap: .8rem; }
 .site { position: relative; z-index: 1; display: inline-grid; flex: none; }
 .site:is(:hover, :focus-visible) .logo { box-shadow: 0 0 0 3px var(--accent); }

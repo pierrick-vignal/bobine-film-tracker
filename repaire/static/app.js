@@ -143,6 +143,19 @@ document.addEventListener("click", async (event) => {
   }
 });
 
+// Copy a link, and say so on the button for a moment.
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-copy]");
+  if (!button) return;
+  try {
+    await navigator.clipboard.writeText(button.dataset.copy);
+    button.textContent = "Copied";
+    setTimeout(() => { button.textContent = "Copy"; }, 1500);
+  } catch {
+    prompt("Copy this link:", button.dataset.copy);
+  }
+});
+
 // Surprise me: pick among the filtered titles.
 document.querySelector("[data-surprise]")?.addEventListener("click", (event) => {
   event.currentTarget.href = `${root}/surprise${location.search}`;

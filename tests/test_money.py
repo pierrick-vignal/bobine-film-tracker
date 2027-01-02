@@ -730,3 +730,22 @@ def test_details_leave_with_the_step(client, base):
     client.post(f"/coffre/accounts/{account}/step/details", data={"stage": "Message sent"})
     client.post(f"/coffre/accounts/{account}", data=ACCOUNT | {"next_step": ""})
     assert not base.execute("SELECT * FROM details").fetchall()
+
+
+def test_referral_links_are_listed_to_be_copied(client, base):
+    assert 'id="referrals"' not in client.get("/coffre/accounts").text
+    account = add(client, referral="https://example.com/?ref=abc")
+    page = client.get("/coffre/accounts").text
+    assert 'data-copy="https://example.com/?ref=abc"' in page
+    assert 'value="https://example.com/?ref=abc"' in client.get(f"/coffre/accounts/{account}").text
+    refused = client.post("/coffre/accounts", data=ACCOUNT | {
+        "name": "Other", "referral": "javascript:alert(1)"})
+    assert refused.status_code == 400
+
+
+def test_an_older_database_receives_the_referral_column(client, base):
+    add(client)
+    base.execute("ALTER TABLE accounts DROP COLUMN referral")
+    base.commit()
+    database.initialise()
+    assert base.execute("SELECT referral FROM accounts").fetchone()["referral"] == ""

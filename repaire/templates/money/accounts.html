@@ -17,5 +17,14 @@
     <td data-key="{{ (statuses|list).index(account.status) }}">{{ parts.status(account) }}{% if account.next_step %}<small>{{ account.next_step }}</small>{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
+{% set referrals = found|selectattr("referral")|sort(attribute="name", case_sensitive=false) %}
+{% if referrals %}<section class="block" id="referrals">
+  <h2>Referral links</h2>
+  <ul class="tasks referrals">{% for account in referrals %}<li>
+    <span class="platform">{{ parts.logo(account) }}<a href="{{ parts.link(account.id) }}">{{ account.name }}</a></span>
+    <a class="address" href="{{ account.referral }}" target="_blank" rel="noreferrer">{{ account.referral }}</a>
+    <button type="button" data-copy="{{ account.referral }}" aria-label="Copy the referral link of {{ account.name }}">Copy</button>
+  </li>{% endfor %}</ul>
+</section>{% endif %}
 {% endif %}
 {% endblock %}

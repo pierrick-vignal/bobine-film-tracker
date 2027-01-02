@@ -77,13 +77,15 @@ async def account_form(request: Request) -> dict:
     """Check the form that creates or edits an account."""
     form = await request.form()
     text = {name: str(form.get(name, "")).strip() for name in (
-        "name", "category", "status", "link", "target", "next_step", "next_date", "notes")}
+        "name", "category", "status", "link", "referral", "target", "next_step", "next_date",
+        "notes")}
     if not text["name"]:
         raise HTTPException(400, "An account needs a name.")
     if text["category"] not in portfolio.CATEGORIES or text["status"] not in portfolio.STATUSES:
         raise HTTPException(400, "Choose a category and a status from the lists.")
-    if text["link"] and not text["link"].startswith(("https://", "http://")):
-        raise HTTPException(400, "The link must start with https://")
+    for name, label in (("link", "link"), ("referral", "referral link")):
+        if text[name] and not text[name].startswith(("https://", "http://")):
+            raise HTTPException(400, f"The {label} must start with https://")
     rate = number(str(form.get("rate", "")), "Yearly rate")
     if rate is not None and not -100 <= rate <= 100:
         raise HTTPException(400, "The yearly rate must be a percentage, such as 11.5.")
