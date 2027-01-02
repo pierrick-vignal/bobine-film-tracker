@@ -5,7 +5,7 @@
 {% if found %}
 <header class="setup-head">
   <h1>My recommended setup</h1>
-  <p>📈 PEA and CTO at {{ found|selectattr("category", "equalto", "stocks")|map(attribute="name")|map("platform")|unique|join(" or ") or "a broker" }} <span>+</span> 🏦 a classic bank <span>+</span> 🤝 {{ found|selectattr("category", "equalto", "p2p")|list|length }} peer-to-peer platforms</p>
+  <p>📈 PEA and CTO at {{ found|selectattr("category", "equalto", "stocks")|map(attribute="name")|map("platform")|unique|join(" or ") or "a broker" }} <span>+</span> 🏦 a classic bank, if needed <span>+</span> 🤝 {{ found|selectattr("category", "equalto", "p2p")|list|length }} peer-to-peer platforms</p>
 </header>
 {% for emoji, title, text, members in setup %}<section class="setup">
   <div><span class="setup-mark" aria-hidden="true">{{ emoji }}</span><h2>{{ loop.index }}. {{ title }}</h2><p class="soft">{{ text }}</p></div>
@@ -26,8 +26,5 @@
   </li>{% endfor %}</ul>
 </section>{% endfor %}
 <p class="soft setup-note">ℹ️ These are my referral links: we may both get a bonus, under the conditions of each platform. This is what I do, not financial advice, and you can lose money.</p>
-{% else %}<h1>Referrals</h1><p class="empty-chart">No referral yet.{% if owner() %} Choose a platform below to add its link and what it brings.{% endif %}</p>{% endif %}
-{% if others %}<details class="block edit" id="add"><summary>Add a referral</summary>
-  <p class="referral-choices">{% for account in others %}<a href="{{ money_path }}/referrals/{{ account.id }}">{{ account.name }}</a>{% endfor %}</p>
-</details>{% endif %}
+{% else %}<h1>Referrals</h1><p class="empty-chart">No referral yet.</p>{% endif %}
 {% endblock %}

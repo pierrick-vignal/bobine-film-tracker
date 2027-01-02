@@ -515,7 +515,6 @@ caption { text-align: left; color: var(--soft); margin-bottom: 1rem; }
 .offer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: auto; padding-top: .8rem; }
 .setup-note { margin-top: 2.5rem; }
 @media (max-width: 60rem) { .setup { grid-template-columns: 1fr; } }
-.referral-choices { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; }
 .platform { display: flex; align-items: center; gap: .8rem; }
 .site { position: relative; z-index: 1; display: inline-grid; flex: none; }
 .site:is(:hover, :focus-visible) .logo { box-shadow: 0 0 0 3px var(--accent); }

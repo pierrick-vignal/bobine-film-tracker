@@ -360,8 +360,8 @@ SETUP = (
     ("📈", "PEA and CTO",
      "Two accounts for stocks and ETFs: the PEA for its lower tax after five years, the CTO for "
      "everything that a PEA cannot hold.", ("stocks",)),
-    ("🏦", "A classic bank",
-     "Optional: the account and the card that come with your broker can be enough.",
+    ("🏦", "A classic bank, if needed",
+     "The account and the card that come with your broker can be enough.",
      ("cash", "savings")),
     ("🤝", "Peer-to-peer lending",
      "Loans that can pay more than savings, with a real risk of loss. Several platforms, so "
@@ -401,11 +401,8 @@ def show_referrals(request: Request, database: Database):
     setup = [(emoji, title, text, [one for one in found if one["category"] in kinds])
              for emoji, title, text, kinds in SETUP]
     # The bank is part of the setup even without a referral for it.
-    setup = [step for step in setup if step[3] or step[1] == "A classic bank"]
-    known = {account["id"] for account in found} if config.owner() else ()
-    return page(request, "referrals", "referrals", found=found, setup=setup, others=sorted(
-        (account for account in portfolio.accounts(database) if account["id"] not in known),
-        key=lambda account: account["name"].lower()) if config.owner() else [])
+    setup = [step for step in setup if step[3] or step[0] == "🏦"]
+    return page(request, "referrals", "referrals", found=found, setup=setup)
 
 
 @router.get("/referrals/{account_id}")
