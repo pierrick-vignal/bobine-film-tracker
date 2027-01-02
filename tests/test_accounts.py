@@ -152,7 +152,7 @@ def test_the_to_do_list_is_for_the_owner_who_shares_only_the_links(server):
     for text in ("1,234", "Private note", "example.com/me", "/coffre/referrals/1", ">Edit<"):
         assert text not in page
     anna.post("/coffre/accounts/1", data=own | {"link": "https://amber.example/private/me"})
-    for referral, shown in (("CODE12", 'data-copy="CODE12"'), ("", "Not available yet"),
+    for referral, shown in (("CODE12", 'data-copy="CODE12"'), ("", "Not available<"),
                             ("CODE12", 'href="https://amber.example"')):
         anna.post("/coffre/referrals/1", data={"referral": referral, "referral_friend": "€10"})
         assert shown in bob.get("/coffre/referrals").text

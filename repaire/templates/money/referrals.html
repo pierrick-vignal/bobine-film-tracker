@@ -27,7 +27,7 @@
     {% else %}
     <p class="offer-foot">{% if account.referral.startswith("https://") %}<a class="button" href="{{ account.referral }}" target="_blank" rel="noreferrer" aria-label="Join {{ account.name|platform }}">Join</a>
     {% elif account.referral %}{% if account.site %}<a class="button" href="{{ account.site }}" target="_blank" rel="noreferrer" aria-label="Join {{ account.name|platform }}">Join</a>{% endif %}{{ copy(account, "Copy the code") }}
-    {% elif account.referral_friend %}<span class="soft">⏳ Not available yet</span>{% endif %}</p>
+    {% elif account.referral_friend %}<span class="soft">Not available</span>{% endif %}</p>
     {% endif %}
   </li>{% endfor %}</ul>
 </section>{% endfor %}
