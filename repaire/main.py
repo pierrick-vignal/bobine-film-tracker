@@ -25,11 +25,15 @@ from .web import templates
 async def lifespan(_: FastAPI):
     if config.online():  # the host takes the backups
         # shortcut: titles are refreshed at start only, add a daily run if the server never sleeps.
-        for account_id in (*accounts.everyone(), config.GUEST):
+        everyone = (*accounts.everyone(), config.GUEST)
+        for account_id in everyone:
             with accounts.using(account_id):
                 db.initialise()
-                enrichment.start()
+        # Before the threads: on a network disk, two first users of a database can block each other.
         example.show_to_guests()
+        for account_id in everyone:
+            with accounts.using(account_id):
+                enrichment.start()
     else:
         db.initialise()
         db.backup()
